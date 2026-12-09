@@ -162,6 +162,11 @@
   max-height: px2rem(320);
 }
 
+.find-detached {
+  justify-self: start;
+  margin-block-start: var(--sp-s);
+}
+
 // empty state
 .section-list-empty {
   display: grid;
@@ -184,6 +189,11 @@
   text-align: center;
   height: fit-content;
   margin-block: var(--sp-l);
+}
+
+// Next to a missing library, the empty state takes less room
+.shared-libraries-empty-compact {
+  padding-block: var(--sp-l);
 }
 
 .empty-libraries-text {

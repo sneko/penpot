@@ -36,6 +36,7 @@
    [common-tests.files-migrations-test]
    [common-tests.files.changes-builder-test]
    [common-tests.files.comp-processors-test]
+   [common-tests.files.fonts-test]
    [common-tests.files.helpers-test]
    [common-tests.files.indices-test]
    [common-tests.files.page-diff-test]
@@ -86,6 +87,7 @@
    [common-tests.logic.comp-touched-test]
    [common-tests.logic.copying-and-duplicating-test]
    [common-tests.logic.duplicated-pages-test]
+   [common-tests.logic.library-swap-test]
    [common-tests.logic.move-shapes-test]
    [common-tests.logic.multiple-nesting-levels-test]
    [common-tests.logic.swap-and-reset-test]
@@ -171,6 +173,7 @@
    'common-tests.files-migrations-test
    'common-tests.files.changes-builder-test
    'common-tests.files.comp-processors-test
+   'common-tests.files.fonts-test
    'common-tests.files.helpers-test
    'common-tests.files.indices-test
    'common-tests.files.page-diff-test
@@ -226,6 +229,7 @@
    'common-tests.logic.swap-and-reset-test
    'common-tests.logic.swap-as-override-test
    'common-tests.logic.swap-keeps-id-test
+   'common-tests.logic.library-swap-test
    'common-tests.logic.swap-missing-library-test
    'common-tests.logic.text-sync-test
    'common-tests.logic.text-touched-test

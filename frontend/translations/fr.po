@@ -774,6 +774,42 @@ msgstr "Aucune bibliothèque sélectionnée"
 msgid "dashboard.import.summary.original"
 msgstr "Original"
 
+#: src/app/main/ui/components/missing_fonts.cljs
+msgid "dashboard.import.missing-fonts.add-hint"
+msgstr "Ajouter les fichiers de toutes ses variantes : normal, gras, italique…"
+
+#: src/app/main/ui/components/missing_fonts.cljs
+msgid "dashboard.import.missing-fonts.added"
+msgstr "Ajoutée"
+
+#: src/app/main/ui/components/missing_fonts.cljs
+msgid "dashboard.import.missing-fonts.adding"
+msgstr "Ajout…"
+
+#: src/app/main/ui/components/missing_fonts.cljs
+msgid "dashboard.import.missing-fonts.choose"
+msgstr "Choisir une police"
+
+#: src/app/main/ui/dashboard/import.cljs, src/app/main/ui/workspace/missing_fonts_modal.cljs
+msgid "dashboard.import.missing-fonts.continue"
+msgstr "Continuer"
+
+#: src/app/main/ui/components/missing_fonts.cljs
+msgid "dashboard.import.missing-fonts.font"
+msgstr "Police manquante"
+
+#: src/app/main/ui/components/missing_fonts.cljs
+msgid "dashboard.import.missing-fonts.keep"
+msgstr "Ne pas remplacer"
+
+#: src/app/main/ui/dashboard/import.cljs
+msgid "dashboard.import.missing-fonts.message"
+msgstr "Des polices utilisées par les fichiers importés manquent dans cette équipe. Ajoutez-les, ou choisissez une police à utiliser à la place."
+
+#: src/app/main/ui/components/missing_fonts.cljs
+msgid "dashboard.import.missing-fonts.replace-with"
+msgstr "Utiliser à la place"
+
 #: src/app/main/ui/dashboard/team.cljs:879
 msgid "dashboard.invitation-modal.delete"
 msgstr "Vous allez supprimer les invitations envoyées à :"
@@ -6795,6 +6831,40 @@ msgstr "Montrer"
 msgid "workspace.layout-grid.editor.top-bar.locate.tooltip"
 msgstr "Montrer la disposition en grille"
 
+#: src/app/main/ui/workspace/library_swap.cljs
+msgid "workspace.libraries.attach.accept"
+msgstr "Reconnecter"
+
+#: src/app/main/ui/workspace/library_swap.cljs
+msgid "workspace.libraries.attach.component-header"
+msgstr "Composant"
+
+#: src/app/main/ui/workspace/library_swap.cljs
+msgid "workspace.libraries.attach.description"
+msgstr "Ces tableaux ont les mêmes calques qu'un composant de vos bibliothèques. Cochez ceux à reconnecter : leur apparence ne changera pas."
+
+#: src/app/main/ui/workspace/library_swap.cljs
+msgid "workspace.libraries.attach.detached-header"
+msgstr "Élément détaché"
+
+#: src/app/main/ui/workspace/library_swap.cljs
+msgid "workspace.libraries.attach.done"
+msgid_plural "workspace.libraries.attach.done"
+msgstr[0] "1 composant reconnecté"
+msgstr[1] "%s composants reconnectés"
+
+#: src/app/main/ui/workspace/library_swap.cljs
+msgid "workspace.libraries.attach.empty"
+msgstr "Aucun composant détaché trouvé."
+
+#: src/app/main/ui/workspace/library_swap.cljs
+msgid "workspace.libraries.attach.find"
+msgstr "Retrouver les composants détachés"
+
+#: src/app/main/ui/workspace/library_swap.cljs
+msgid "workspace.libraries.attach.title"
+msgstr "Composants détachés"
+
 #: src/app/main/ui/workspace/libraries.cljs:178, src/app/main/ui/workspace/libraries.cljs:207, src/app/main/ui/workspace/libraries.cljs:251
 msgid "workspace.libraries.colors"
 msgid_plural "workspace.libraries.colors"
@@ -6931,6 +7001,88 @@ msgstr "Ajoutée"
 msgid "workspace.libraries.shared-library-btn"
 msgstr "Connecter librairie"
 
+#: src/app/main/ui/workspace/library_swap.cljs
+msgid "workspace.libraries.swap.choose-library"
+msgstr "Choisir une bibliothèque"
+
+#: src/app/main/ui/workspace/library_swap.cljs
+msgid "workspace.libraries.swap.copies"
+msgid_plural "workspace.libraries.swap.copies"
+msgstr[0] "1 copie"
+msgstr[1] "%s copies"
+
+#: src/app/main/ui/workspace/library_swap.cljs
+msgid "workspace.libraries.swap.copies-header"
+msgstr "Copies"
+
+#: src/app/main/ui/workspace/library_swap.cljs
+msgid "workspace.libraries.swap.description"
+msgstr "Les composants viendront de la bibliothèque choisie. Les copies prennent leur apparence, sauf ce qui y a été modifié à la main."
+
+#: src/app/main/ui/workspace/library_swap.cljs
+msgid "workspace.libraries.swap.done"
+msgid_plural "workspace.libraries.swap.done"
+msgstr[0] "1 composant remplacé"
+msgstr[1] "%s composants remplacés"
+
+#: src/app/main/ui/workspace/library_swap.cljs
+msgid "workspace.libraries.swap.found"
+msgstr "%s composants retrouvés sur %s"
+
+#: src/app/main/ui/workspace/library_swap.cljs
+msgid "workspace.libraries.swap.missing-components"
+msgstr "Composants introuvables dans %s"
+
+#: src/app/main/ui/workspace/library_swap.cljs
+msgid "workspace.libraries.swap.missing-library"
+msgstr "Bibliothèque introuvable"
+
+#: src/app/main/ui/workspace/library_swap.cljs
+msgid "workspace.libraries.swap.not-found"
+msgstr "Introuvable"
+
+#: src/app/main/ui/workspace/library_swap.cljs
+msgid "workspace.libraries.swap.not-linked"
+msgstr "%s n'est pas connectée"
+
+#: src/app/main/ui/workspace/library_swap.cljs
+msgid "workspace.libraries.swap.reconnect"
+msgstr "Reconnecter"
+
+#: src/app/main/ui/workspace/library_swap.cljs
+msgid "workspace.libraries.swap.replace"
+msgstr "Remplacer"
+
+#: src/app/main/ui/workspace/library_swap.cljs
+msgid "workspace.libraries.swap.search"
+msgstr "Rechercher un composant"
+
+#: src/app/main/ui/workspace/library_swap.cljs
+msgid "workspace.libraries.swap.select-all"
+msgstr "Tout sélectionner"
+
+#: src/app/main/ui/workspace/library_swap.cljs
+msgid "workspace.libraries.swap.show"
+msgstr "Voir"
+
+#: src/app/main/ui/workspace/library_swap.cljs
+msgid "workspace.libraries.swap.title"
+msgstr "Remplacer la bibliothèque"
+
+#: src/app/main/ui/workspace/library_swap.cljs
+msgid "workspace.libraries.swap.to-replace"
+msgid_plural "workspace.libraries.swap.to-replace"
+msgstr[0] "1 copie à remplacer"
+msgstr[1] "%s copies à remplacer"
+
+#: src/app/main/ui/workspace/library_swap.cljs
+msgid "workspace.libraries.swap.to-review"
+msgstr "À vérifier"
+
+#: src/app/main/data/workspace/libraries.cljs
+msgid "workspace.libraries.swap.unlinked"
+msgstr "%s n'est plus utilisée dans le fichier : elle a été déconnectée."
+
 #: src/app/main/ui/workspace/sidebar/options/menus/text.cljs:552
 msgid "workspace.libraries.text.mixed-tokens"
 msgstr "Tokens mixtes"
@@ -6994,6 +7146,14 @@ msgstr "Voir tous les changements"
 #: src/app/main/ui/workspace/libraries.cljs:1163, src/app/main/ui/workspace/libraries.cljs:1167
 msgid "workspace.libraries.updates"
 msgstr "MISES À JOUR"
+
+#: src/app/main/ui/workspace/missing_fonts_modal.cljs
+msgid "workspace.missing-fonts.message"
+msgstr "Ce fichier utilise des polices absentes de cette équipe. Ajoutez-les, ou choisissez une police à utiliser à la place. Celles que vous gardez manquantes ne vous seront plus proposées pour ce fichier dans ce navigateur."
+
+#: src/app/main/ui/workspace/missing_fonts_modal.cljs
+msgid "workspace.missing-fonts.title"
+msgstr "Polices manquantes"
 
 #: src/app/main/ui/ds/notifications/shared/notification_pill.cljs:61
 msgid "workspace.notification-pill.detail"
@@ -7101,6 +7261,22 @@ msgstr "Échanger composant"
 #: src/app/main/ui/workspace/sidebar/options/menus/component.cljs:826
 msgid "workspace.options.component.swap.empty"
 msgstr "Cette librairie ne contient aucun élément pour le moment"
+
+#: src/app/main/ui/workspace/sidebar/options/menus/component.cljs
+msgid "workspace.options.component.missing"
+msgstr "Composant introuvable"
+
+#: src/app/main/ui/workspace/sidebar/options/menus/component.cljs
+msgid "workspace.options.component.missing-in-library"
+msgstr "Sa bibliothèque n'a plus ce composant. Remplacez-la pour relier les copies à une autre bibliothèque."
+
+#: src/app/main/ui/workspace/sidebar/options/menus/component.cljs
+msgid "workspace.options.component.missing-library"
+msgstr "Sa bibliothèque n'est pas connectée au fichier. Remplacez-la pour relier les copies à une autre bibliothèque."
+
+#: src/app/main/ui/workspace/sidebar/options/menus/component.cljs
+msgid "workspace.options.component.not-linked"
+msgstr "%s n'est plus connectée au fichier. Reconnectez-la, ou remplacez-la pour relier les copies à une autre bibliothèque."
 
 #: src/app/main/ui/workspace/sidebar/options/menus/component.cljs:1075
 msgid "workspace.options.component.unlinked"

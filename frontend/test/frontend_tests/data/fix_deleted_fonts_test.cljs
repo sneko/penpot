@@ -12,8 +12,10 @@
    [app.common.types.shape :as cts]
    [app.common.types.text :as txt]
    [app.main.data.changes :as dwc]
+   [app.main.data.modal :as modal]
    [app.main.data.workspace.fix-deleted-fonts :as fdf]
    [app.main.fonts :as fonts]
+   [app.util.storage :as storage]
    [beicon.v2.core :as rx]
    [cljs.test :as t :include-macros true]
    [frontend-tests.helpers.state :as ths]
@@ -40,36 +42,81 @@
                                                                font-id
                                                                font-family)})))
 
-(defn- watch-fix-deleted-fonts-events
-  [file]
+(defn- watch-events
+  [file event]
   (let [events (atom [])
         store  (ths/setup-store file)
         state  @store]
-    (when-let [result (ptk/watch (fdf/fix-deleted-fonts-for-page (:id file)
-                                                                 (cthf/current-page-id file))
-                                 state
-                                 (rx/empty))]
+    (when-let [result (ptk/watch event state (rx/empty))]
       (->> result (rx/subs! #(swap! events conj %))))
     @events))
 
-(t/deftest fix-deleted-fonts-skips-unfixable-missing-font
-  (let [file   (file-with-text-shape missing-font-id "Gibson")
-        events (watch-fix-deleted-fonts-events file)]
-    (t/is (empty? events)
-          "missing custom fonts with no replacement must not commit changes")))
+(defn- with-team-font
+  [font-id family f]
+  (try
+    (swap! fonts/fontsdb assoc font-id
+           {:id font-id :family family :name family :variants []})
+    (f)
+    (finally
+      (swap! fonts/fontsdb dissoc font-id))))
 
-(t/deftest fix-deleted-fonts-remaps-when-replacement-exists
-  (let [replacement-id "custom-gibson-replacement"
-        cleanup        #(swap! fonts/fontsdb dissoc replacement-id)]
-    (try
-      (swap! fonts/fontsdb assoc replacement-id
-             {:id replacement-id
-              :family "Gibson"
-              :name "Gibson"
-              :variants []})
+(defn- commit-operations
+  "The operations of the changes that `event`, a commit-changes, commits."
+  [file event]
+  (let [state  @(ths/setup-store file)
+        result (atom nil)]
+    (->> (ptk/watch event state (rx/empty))
+         (rx/subs! #(reset! result %)))
+    (->> (:redo-changes (deref @result))
+         (mapcat :operations))))
+
+(t/deftest check-missing-fonts-asks-for-unfixable-missing-font
+  (let [file   (file-with-text-shape missing-font-id "Gibson")
+        events (watch-events file (fdf/check-missing-fonts (:id file)))]
+    (t/is (= 1 (count events)))
+    (t/is (ptk/type? ::modal/show-modal (first events)))
+    (t/is (= #{"Gibson"} (->> (ptk/update (first events) {})
+                              ::modal/modal
+                              :props
+                              :fonts
+                              (map :font-family)
+                              (set))))))
+
+(t/deftest check-missing-fonts-relinks-by-family
+  (with-team-font
+    "custom-gibson-replacement" "Gibson"
+    (fn []
       (let [file   (file-with-text-shape missing-font-id "Gibson")
-            events (watch-fix-deleted-fonts-events file)]
+            events (watch-events file (fdf/check-missing-fonts (:id file)))]
         (t/is (= 1 (count events)))
-        (t/is (ptk/type? ::dwc/commit-changes (first events))))
+        (t/is (ptk/type? ::dwc/commit-changes (first events)))
+        (t/is (every? :ignore-touched (commit-operations file (first events)))
+              "relinking a font must not mark the copies as overridden")))))
+
+(t/deftest check-missing-fonts-skips-dismissed-fonts
+  (let [file (file-with-text-shape missing-font-id "Gibson")]
+    (try
+      (fdf/dismiss-fonts! (:id file) [missing-font-id])
+      (t/is (empty? (watch-events file (fdf/check-missing-fonts (:id file)))))
       (finally
-        (cleanup)))))
+        (swap! storage/user dissoc ::fdf/dismissed)))))
+
+(t/deftest fix-missing-fonts-applies-the-chosen-font
+  (let [file    (file-with-text-shape missing-font-id "Gibson")
+        events  (watch-events file (fdf/fix-missing-fonts
+                                    (:id file)
+                                    [{:from-font-id missing-font-id
+                                      :from-font-variant-id nil
+                                      :font-id "sourcesanspro"
+                                      :font-family "sourcesanspro"
+                                      :font-variant-id "regular"
+                                      :font-weight "400"
+                                      :font-style "normal"}]))
+        content (->> (first events)
+                     (commit-operations file)
+                     (filter #(= :content (:attr %)))
+                     (first)
+                     :val)]
+    (t/is (= #{"sourcesanspro"} (->> (txt/node-seq txt/is-text-node? content)
+                                     (map :font-id)
+                                     (set))))))

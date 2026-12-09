@@ -6,8 +6,12 @@
 
 (ns app.rpc.commands.fonts
   (:require
+   [app.binfile.common :as bfc]
    [app.common.data.macros :as dm]
    [app.common.exceptions :as ex]
+   [app.common.files.fonts :as cff]
+   [app.common.files.migrations :as fmg]
+   [app.common.files.validate :as cfv]
    [app.common.logging :as l]
    [app.common.media :as cm]
    [app.common.schema :as sm]
@@ -16,6 +20,7 @@
    [app.common.uuid :as uuid]
    [app.db :as db]
    [app.db.sql :as-alias sql]
+   [app.features.fdata :as fdata]
    [app.features.logical-deletion :as ldel]
    [app.http :as-alias http]
    [app.loggers.audit :as-alias audit]
@@ -434,3 +439,67 @@
         {:id id
          :uri (files/resolve-public-uri id)
          :name (str ffamily ".zip")}))))
+
+;; --- MISSING FONTS
+
+(def ^:private schema:font-replacement
+  [:map {:title "font-replacement"}
+   [:from-font-id :string]
+   [:from-font-variant-id {:optional true} [:maybe :string]]
+   [:font-id :string]
+   [:font-family :string]
+   [:font-variant-id :string]
+   [:font-weight :string]
+   [:font-style :string]])
+
+(def ^:private schema:fix-file-fonts
+  [:map {:title "fix-file-fonts"}
+   [:file-ids [:vector {:min 1 :max 100} ::sm/uuid]]
+   [:font-replacements {:optional true} [:vector schema:font-replacement]]])
+
+(defn- get-team-fonts
+  "The families of the custom fonts of the team, by font id as used in files."
+  [conn team-id]
+  (->> (db/query conn :team-font-variant {:team-id team-id :deleted-at nil})
+       (reduce (fn [result {:keys [font-id font-family]}]
+                 (assoc result (str "custom-" font-id) font-family))
+               {})))
+
+(defn- fix-file-fonts!
+  "Apply the replacements to the missing fonts of a file, then relink the
+  others to the fonts of its team with the same family. It writes the data, as the import does,
+  so the copies of components are not marked as changed by hand. Answers the
+  fonts that remain missing."
+  [{:keys [::db/conn] :as cfg} profile-id file-id replacements]
+  (files/check-edition-permissions! conn profile-id file-id)
+  (let [team  (teams/get-team-for-file conn file-id)
+        fonts (get-team-fonts conn (:id team))
+        file  (bfc/get-file cfg file-id :lock-for-update? true :realize? true)
+        file' (fdata/with-pointers cfg
+                ;; the choices of the user first: a font of the same family
+                ;; added meanwhile must not override them
+                (update file :data #(-> %
+                                        (cff/replace-fonts replacements)
+                                        (cff/relink-fonts fonts))))]
+    (when (or (fmg/migrated? file)
+              (not= (:data file) (:data file')))
+      (cfv/validate-file-schema! file')
+      (bfc/update-file! cfg (update file' :revn inc)))
+    (cff/get-missing-fonts (:data file') fonts)))
+
+(sv/defmethod ::fix-file-fonts
+  "Relink the fonts that the files use and their team does not have, by family,
+  and replace the others by the fonts the user chose. Meant for files that
+  nobody has opened yet, like the ones just imported: an open file does not
+  see this change. Answers the fonts that remain missing."
+  {::doc/added "2.20"
+   ::webhooks/event? true
+   ::sm/params schema:fix-file-fonts
+   ::db/transaction true}
+  [cfg {:keys [::rpc/profile-id file-ids font-replacements]}]
+  (->> file-ids
+       (reduce (fn [result file-id]
+                 (into result (fix-file-fonts! cfg profile-id file-id font-replacements)))
+               #{})
+       (sort-by :font-family)
+       (vec)))

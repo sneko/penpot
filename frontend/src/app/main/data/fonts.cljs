@@ -481,3 +481,36 @@
     (effect [_ state _]
       (let [recent-fonts (:recent-fonts state)]
         (swap! storage/user assoc :recent-fonts recent-fonts)))))
+
+(defn group-missing-fonts
+  "Missing fonts, one per family with all the variants the files use,
+  sorted by family."
+  [fonts]
+  (->> fonts
+       (group-by :font-family)
+       (map (fn [[family fonts]]
+              {:font-family family
+               :fonts (set fonts)}))
+       (sort-by (comp str/lower :font-family))
+       (vec)))
+
+(defn font-replacements
+  "The replacements of missing fonts by the fonts the user chose: every
+  variant of a missing font becomes the closest variant of the chosen font.
+  `missing` is grouped as `group-missing-fonts` does, and `choices` maps the
+  family of a missing font to the chosen font, as the font database has it."
+  [missing choices]
+  (vec
+   (for [{:keys [font-family fonts]} missing
+         :let  [font (get choices font-family)]
+         :when (some? font)
+         used  fonts
+         :let  [variant (or (fonts/find-closest-variant font (:font-weight used) (:font-style used))
+                            (fonts/get-default-variant font))]]
+     {:from-font-id (:font-id used)
+      :from-font-variant-id (:font-variant-id used)
+      :font-id (:id font)
+      :font-family (:family font)
+      :font-variant-id (:id variant)
+      :font-weight (str (:weight variant))
+      :font-style (:style variant)})))
