@@ -16,7 +16,6 @@
    [app.common.types.tokens-lib :as ctob]
    [app.common.uuid :as uuid]
    [app.main.data.modal :as modal]
-   [app.main.data.notifications :as ntf]
    [app.main.data.workspace.libraries :as dwl]
    [app.main.fonts :as fonts]
    [app.main.refs :as refs]
@@ -40,22 +39,36 @@
    [cuerdas.core :as str]
    [rumext.v2 :as mf]))
 
+(defn- close!
+  "Close the dialog, back to the libraries dialog when it was opened from it
+  (`origin` is `:libraries`)."
+  [file-id origin]
+  (if (= :libraries origin)
+    (modal/show! :libraries-dialog {:file-id file-id})
+    (modal/hide!)))
+
 (mf/defc dialog*
   {::mf/private true}
-  [{:keys [title file-id accept-label accept-disabled on-accept children]}]
+  [{:keys [title file-id origin accept-label accept-disabled on-accept children]}]
   (let [on-close
         (mf/use-fn
-         (mf/deps file-id)
-         #(modal/show! :libraries-dialog {:file-id file-id}))]
+         (mf/deps file-id origin)
+         #(close! file-id origin))]
 
     [:div {:class (stl/css :modal-overlay) :data-testid "library-swap-modal"}
-     [:div {:class (stl/css :modal-dialog)}
+     [:div {:class (stl/css :modal-dialog)
+            :role "dialog"
+            :aria-modal true
+            :aria-labelledby "library-swap-title"}
       [:> icon-button* {:class (stl/css :close-btn)
                         :on-click on-close
                         :aria-label (tr "labels.close")
                         :variant "ghost"
                         :icon i/close}]
-      [:> heading* {:level 2 :typography "headline-medium" :class (stl/css :modal-title)}
+      [:> heading* {:id "library-swap-title"
+                    :level 2
+                    :typography "headline-medium"
+                    :class (stl/css :modal-title)}
        title]
       [:div {:class (stl/css :modal-content)} children]
       [:div {:class (stl/css :modal-footer)}
@@ -71,10 +84,22 @@
          [:> button* {:variant "primary" :type "button" :on-click on-close}
           (tr "labels.close")])]]]))
 
+(defn- use-stable
+  "`value`, or the previous one while they are equal, to use as a dependency
+  that changes only when the value does."
+  [value]
+  (let [ref (mf/use-ref value)]
+    (when (not= value (mf/ref-val ref))
+      (mf/set-ref-val! ref value))
+    (mf/ref-val ref)))
+
 (defn- use-selection
-  "The set of ids of the ticked matches, and the handler to change it."
-  [initial]
+  "The set of ids of the ticked matches, and the handler to change it. They
+  are ticked again as in `initial` only when `rows`, the ids of the rows and
+  what they depend on, change: not when the file is saved or edited."
+  [initial rows]
   (let [selected* (mf/use-state initial)
+        rows      (use-stable rows)
         on-toggle (mf/use-fn
                    (fn [event]
                      ;; Components and shapes have uuids, other matches text ids
@@ -82,15 +107,28 @@
                                    (dom/get-data "id"))
                            id  (or (uuid/parse* raw) raw)]
                        (swap! selected* d/toggle-selection id true))))]
-    (mf/with-effect [initial]
+    (mf/with-effect [rows]
       (reset! selected* initial))
     [(deref selected*) on-toggle selected*]))
+
+(defn- row-ids
+  [items]
+  (into #{} (map :id) items))
 
 (defn- use-libraries
   [file-id]
   (let [files (mf/deref refs/files)]
     (mf/with-memo [files file-id]
       (refs/select-libraries files file-id))))
+
+(defn- use-libraries-data
+  "`libraries` with only their `:id` and `:data`, the same while their data
+  does not change: the searches of replacements do not depend on the rest,
+  as the version of the file that changes when it is saved."
+  [libraries]
+  (let [data (use-stable (update-vals libraries :data))]
+    (mf/with-memo [data]
+      (into {} (map (fn [[id data]] [id {:id id :data data}])) data))))
 
 ;; --- Replacement of a library
 
@@ -450,7 +488,7 @@
 (mf/defc replace-library-dialog
   {::mf/register modal/components
    ::mf/register-as :replace-library}
-  [{:keys [file-id library-id]}]
+  [{:keys [file-id library-id origin]}]
   (let [linked-libraries (use-libraries file-id)
         shared-libraries (mf/deref refs/shared-files)
         file             (get linked-libraries file-id)
@@ -471,14 +509,21 @@
         ;; A library not linked yet is only loaded, to look at its components:
         ;; it is linked when the replacement is done
         ;; Kept by id, so going back to a library already seen is instant
+        ;; or `:failed` when it cannot be loaded
         previews*        (mf/use-state {})
-        preview          (when-not linked?
+        failed?          (and (not linked?)
+                              (= :failed (get (deref previews*) target-id)))
+        preview          (when-not (or linked? failed?)
                            (get (deref previews*) target-id))
 
         libraries
         (mf/with-memo [linked-libraries preview]
           (cond-> linked-libraries
             (some? preview) (assoc (:id preview) preview)))
+
+        ;; What the searches depend on
+        libraries-data   (use-libraries-data libraries)
+        file-data        (get libraries-data file-id)
 
         source           (get libraries library-id)
         target           (or (get libraries target-id)
@@ -489,9 +534,9 @@
         search           (deref search*)
 
         items
-        (mf/with-memo [file libraries library-id target-id loaded?]
+        (mf/with-memo [file-data libraries-data library-id target-id loaded?]
           (when ^boolean loaded?
-            (dwl/get-library-replacements file libraries library-id target-id)))
+            (dwl/get-library-replacements file-data libraries-data library-id target-id)))
 
         ;; The components only used inside other copies follow them
         matches
@@ -511,9 +556,9 @@
           (filterv #(matches-search? search (:name %)) matches))
 
         assets
-        (mf/with-memo [file libraries library-id target-id loaded?]
+        (mf/with-memo [file-data libraries-data library-id target-id loaded?]
           (when ^boolean loaded?
-            (-> (dwl/get-asset-replacements file libraries library-id target-id)
+            (-> (dwl/get-asset-replacements file-data libraries-data library-id target-id)
                 (update-vals (fn [items]
                                (->> items
                                     (sort-by (juxt (comp nil? :replacement) #(str/lower (or (:name %) ""))))
@@ -537,10 +582,10 @@
           (into #{} (comp (filter :replacement) (map :id)) (:typographies assets)))
 
         [selected-colors on-toggle-color selected-colors*]
-        (use-selection initial-colors)
+        (use-selection initial-colors [target-id (row-ids (:colors assets))])
 
         [selected-typographies on-toggle-typography selected-typographies*]
-        (use-selection initial-typographies)
+        (use-selection initial-typographies [target-id (row-ids (:typographies assets))])
 
         on-toggle-all-colors
         (use-toggle-all selected-colors* (:colors visible-assets))
@@ -555,9 +600,9 @@
                               (some? tokens-lib)
                               (not (ctob/empty-lib? tokens-lib)))
         token-items
-        (mf/with-memo [file libraries library-id target-id loaded? tokens-source?]
+        (mf/with-memo [file-data libraries-data library-id target-id loaded? tokens-source?]
           (when (and ^boolean loaded? tokens-source?)
-            (dwl/get-token-replacements file libraries library-id target-id)))
+            (dwl/get-token-replacements file-data libraries-data library-id target-id)))
 
         ;; A match by value is ticked only when it is the same in every theme
         initial-tokens
@@ -569,7 +614,7 @@
                 token-items))
 
         [selected-tokens on-toggle-token selected-tokens*]
-        (use-selection initial-tokens)
+        (use-selection initial-tokens [target-id (row-ids token-items)])
 
         on-toggle-all-tokens
         (use-toggle-all selected-tokens* token-items)
@@ -596,7 +641,7 @@
           (into #{} (comp (filter clsw/safe-replacement?) (map :id)) matches))
 
         [selected on-toggle selected*]
-        (use-selection initial)
+        (use-selection initial [target-id (row-ids matches)])
 
         copies
         (->> matches
@@ -629,7 +674,7 @@
 
         on-accept
         (mf/use-fn
-         (mf/deps file-id library-id target-id items selected preview assets
+         (mf/deps file-id origin library-id target-id items selected preview assets
                   selected-colors selected-typographies tokens? token-items selected-tokens)
          (fn []
            (let [replacements (into {}
@@ -654,19 +699,19 @@
                                                                     (when (and (some? replacement)
                                                                                (contains? selected-tokens id))
                                                                       [name (:name replacement)])))
-                                                            token-items)))
-                       (ntf/success (tr "workspace.libraries.swap.done"
-                                        (c (+ (count selected) (count colors) (count typographies)
-                                              (if tokens? 1 0))))))
-             (modal/show! :libraries-dialog {:file-id file-id}))))]
+                                                            token-items))))
+             (close! file-id origin))))]
 
     (mf/with-effect [target-id linked?]
       (when (and (some? target-id) (not linked?)
                  (not (contains? (deref previews*) target-id)))
-        (st/emit! (dwl/load-library-preview target-id #(swap! previews* assoc (:id %) %)))))
+        (st/emit! (dwl/load-library-preview target-id
+                                            #(swap! previews* assoc (:id %) %)
+                                            #(swap! previews* assoc target-id :failed)))))
 
     [:> dialog* {:title (tr "workspace.libraries.swap.title")
                  :file-id file-id
+                 :origin origin
                  :accept-label (tr "workspace.libraries.swap.replace")
                  :accept-disabled (or (not loaded?)
                                       (and (empty? selected) (empty? selected-colors)
@@ -686,6 +731,10 @@
       (cond
         (nil? target-id)
         nil
+
+        failed?
+        [:> text* {:as "p" :typography t/body-small :class (stl/css :not-found)}
+         (tr "workspace.libraries.swap.load-failed")]
 
         (not loaded?)
         [:> text* {:as "p" :typography t/body-small}
@@ -787,7 +836,9 @@
            (let [library-id (-> (dom/get-current-target event)
                                 (dom/get-data "library-id")
                                 (uuid/parse))]
-             (modal/show! :replace-library {:file-id file-id :library-id library-id}))))
+             (modal/show! :replace-library {:file-id file-id
+                                            :library-id library-id
+                                            :origin :libraries}))))
 
         libraries        (use-libraries file-id)
         file             (get libraries file-id)
@@ -962,13 +1013,15 @@
 (mf/defc attach-copies-dialog
   {::mf/register modal/components
    ::mf/register-as :attach-copies}
-  [{:keys [file-id]}]
-  (let [libraries (use-libraries file-id)
-        file      (get libraries file-id)
+  [{:keys [file-id origin]}]
+  (let [libraries      (use-libraries file-id)
+        file           (get libraries file-id)
+        libraries-data (use-libraries-data libraries)
+        file-data      (get libraries-data file-id)
 
         matches
-        (mf/with-memo [file libraries]
-          (->> (dwl/get-detached-copies file libraries)
+        (mf/with-memo [file-data libraries-data]
+          (->> (dwl/get-detached-copies file-data libraries-data)
                (mapv (fn [{:keys [shape-id page-id] :as item}]
                        (assoc item
                               :id shape-id
@@ -976,8 +1029,8 @@
 
         ;; The most used first
         assets
-        (mf/with-memo [file libraries]
-          (-> (dwl/get-detached-assets file libraries)
+        (mf/with-memo [file-data libraries-data]
+          (-> (dwl/get-detached-assets file-data libraries-data)
               (update-vals #(->> % (sort-by :uses >) (vec)))))
 
         ;; Those that look the same as their component are ticked
@@ -1000,13 +1053,13 @@
         (mf/with-memo [assets] (initial-assets (:typographies assets)))
 
         [selected on-toggle selected*]
-        (use-selection initial)
+        (use-selection initial (row-ids matches))
 
         [selected-colors on-toggle-color selected-colors*]
-        (use-selection initial-colors)
+        (use-selection initial-colors (row-ids (:colors assets)))
 
         [selected-typographies on-toggle-typography selected-typographies*]
-        (use-selection initial-typographies)
+        (use-selection initial-typographies (row-ids (:typographies assets)))
 
         on-toggle-all
         (use-toggle-all selected* matches)
@@ -1022,7 +1075,7 @@
 
         on-accept
         (mf/use-fn
-         (mf/deps file-id matches assets selected selected-colors selected-typographies total)
+         (mf/deps file-id origin matches assets selected selected-colors selected-typographies)
          (fn []
            (let [chosen (fn [items selected]
                           (into {}
@@ -1032,15 +1085,15 @@
              (st/emit! (dwl/attach-copies file-id
                                           (filterv #(contains? selected (:id %)) matches)
                                           {:colors (chosen (:colors assets) selected-colors)
-                                           :typographies (chosen (:typographies assets) selected-typographies)})
-                       (ntf/success (tr "workspace.libraries.attach.done" (c total)))))
-           (modal/show! :libraries-dialog {:file-id file-id})))
+                                           :typographies (chosen (:typographies assets) selected-typographies)})))
+           (close! file-id origin)))
 
         nothing?
         (and (empty? matches) (empty? (:colors assets)) (empty? (:typographies assets)))]
 
     [:> dialog* {:title (tr "workspace.libraries.attach.title")
                  :file-id file-id
+                 :origin origin
                  :accept-label (tr "workspace.libraries.attach.accept")
                  :accept-disabled (zero? total)
                  :on-accept (when-not nothing? on-accept)}

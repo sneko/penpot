@@ -3927,20 +3927,40 @@
                   :when (= :text (:type shape))]
               (get-in shape [:content :children 0 :children 0 :children 0])))]))
 
+(defn- insert-team-font!
+  [profile font-id family weight]
+  (th/db-insert! :team-font-variant
+                 {:id (uuid/next)
+                  :team-id (:default-team-id profile)
+                  :font-id font-id
+                  :font-family family
+                  :font-weight weight
+                  :font-style "normal"}))
+
 (t/deftest import-binfile-v3-relinks-fonts-by-family
   (let [profile (th/create-profile* 1)
         font-id (uuid/next)
         output  (export-file-with-font profile (str "custom-" (uuid/next)))]
-    (th/db-insert! :team-font-variant
-                   {:id (uuid/next)
-                    :team-id (:default-team-id profile)
-                    :font-id font-id
-                    :font-family "Somefont"
-                    :font-weight 400
-                    :font-style "normal"})
+    (insert-team-font! profile font-id "somefont" 700)
     (let [[result text] (import-with-fonts profile output)]
       (t/is (= (str "custom-" font-id) (:font-id text)))
+      (t/is (= "somefont" (:font-family text)))
+      (t/is (= "normal-700" (:font-variant-id text)))
       (t/is (nil? (:missing-fonts result))))))
+
+(t/deftest import-binfile-v3-keeps-a-variant-the-team-does-not-have
+  (let [profile (th/create-profile* 1)
+        missing (str "custom-" (uuid/next))
+        output  (export-file-with-font profile missing)]
+    (insert-team-font! profile (uuid/next) "Somefont" 400)
+    (let [[result text] (import-with-fonts profile output)]
+      (t/is (= missing (:font-id text)))
+      (t/is (= [{:font-id missing
+                 :font-family "Somefont"
+                 :font-variant-id "normal-700"
+                 :font-weight "700"
+                 :font-style "normal"}]
+               (:missing-fonts result))))))
 
 (t/deftest import-binfile-v3-reports-missing-fonts
   (let [profile    (th/create-profile* 1)

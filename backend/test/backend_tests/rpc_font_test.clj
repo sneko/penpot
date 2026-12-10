@@ -802,6 +802,8 @@
                                                         :content content
                                                         :frame-id uuid/zero
                                                         :parent-id uuid/zero})}]})
+    ;; as an imported file, that nobody has edited yet
+    (th/db-delete! :file-change {:file-id (:id file)})
     [page-id shape-id]))
 
 (defn- text-font
@@ -839,7 +841,11 @@
                         :font-weight 700
                         :font-style "normal"})
         (t/is (= [] (:result (fix []))))
-        (t/is (= (str "custom-" font-id) (:font-id (text-font (:id file) text))))))))
+        (t/is (= {:font-id (str "custom-" font-id)
+                  :font-family "Somefont"
+                  :font-variant-id "normal-700"
+                  :font-weight "700"}
+                 (text-font (:id file) text)))))))
 
 (t/deftest fix-file-fonts-applies-the-chosen-font
   (let [prof    (th/create-profile* 1 {:is-active true})
@@ -873,7 +879,73 @@
         out   (th/command! {::th/type :fix-file-fonts
                             ::rpc/profile-id (:id other)
                             :file-ids [(:id file)]})]
-    (t/is (some? (:error out)))))
+    (t/is (th/ex-of-type? (:error out) :not-found))
+    (t/is (th/ex-of-code? (:error out) :object-not-found))))
+
+(t/deftest fix-file-fonts-skips-edited-files
+  (let [prof    (th/create-profile* 1 {:is-active true})
+        file    (th/create-file* 1 {:profile-id (:id prof)
+                                    :project-id (:default-project-id prof)})
+        missing (str "custom-" (uuid/next))
+        text    (add-text-with-font! prof file missing)]
+    (th/update-file* {:file-id (:id file)
+                      :profile-id (:id prof)
+                      :revn 1
+                      :changes [{:type :mod-obj
+                                 :page-id (first text)
+                                 :id (second text)
+                                 :operations [{:type :set :attr :name :val "edited"}]}]})
+    (let [out (th/command! {::th/type :fix-file-fonts
+                            ::rpc/profile-id (:id prof)
+                            :file-ids [(:id file)]
+                            :font-replacements [{:from-font-id missing
+                                                 :font-id "gfont-roboto"
+                                                 :font-family "Roboto"
+                                                 :font-variant-id "700"
+                                                 :font-weight "700"
+                                                 :font-style "normal"}]})]
+      (t/is (nil? (:error out)))
+      (t/is (= missing (:font-id (text-font (:id file) text)))))))
+
+(t/deftest fix-file-fonts-rejects-a-custom-font-of-another-team
+  (let [prof (th/create-profile* 1 {:is-active true})
+        file (th/create-file* 1 {:profile-id (:id prof)
+                                 :project-id (:default-project-id prof)})
+        out  (th/command! {::th/type :fix-file-fonts
+                           ::rpc/profile-id (:id prof)
+                           :file-ids [(:id file)]
+                           :font-replacements [{:from-font-id (str "custom-" (uuid/next))
+                                                :font-id (str "custom-" (uuid/next))
+                                                :font-family "Other"
+                                                :font-variant-id "normal-400"
+                                                :font-weight "400"
+                                                :font-style "normal"}]})]
+    (t/is (th/ex-of-code? (:error out) :font-not-found))))
+
+(t/deftest fix-file-fonts-keeps-a-variant-the-team-does-not-have
+  (let [prof    (th/create-profile* 1 {:is-active true})
+        file    (th/create-file* 1 {:profile-id (:id prof)
+                                    :project-id (:default-project-id prof)})
+        missing (str "custom-" (uuid/next))
+        text    (add-text-with-font! prof file missing)]
+    ;; the team has the family, but not its bold variant
+    (th/db-insert! :team-font-variant
+                   {:id (uuid/next)
+                    :team-id (:default-team-id prof)
+                    :font-id (uuid/next)
+                    :font-family "Somefont"
+                    :font-weight 400
+                    :font-style "normal"})
+    (let [out (th/command! {::th/type :fix-file-fonts
+                            ::rpc/profile-id (:id prof)
+                            :file-ids [(:id file)]})]
+      (t/is (= [{:font-id missing
+                 :font-family "Somefont"
+                 :font-variant-id "normal-700"
+                 :font-weight "700"
+                 :font-style "normal"}]
+               (:result out)))
+      (t/is (= missing (:font-id (text-font (:id file) text)))))))
 
 (t/deftest fix-file-fonts-prefers-the-chosen-font
   (let [prof    (th/create-profile* 1 {:is-active true})

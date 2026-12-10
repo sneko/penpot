@@ -55,13 +55,19 @@
        (rx/mapcat (fn [_] (rp/cmd! :get-font-variants {:team-id team-id})))
        (rx/tap (fn [fonts] (st/emit! (df/fonts-fetched fonts))))))
 
+(defn- variant-name
+  "The name of a variant, like `Bold Italic`, or its weight when it is not
+  a known one."
+  [{:keys [font-weight font-style]}]
+  (cm/font-display-variant nil (if (str/blank? font-weight) "400" font-weight) font-style))
+
 (defn- variant-names
   "The variants of a missing font that the files use, like `Regular, Bold`."
   [fonts]
   (->> fonts
        (map (juxt #(d/parse-integer (:font-weight %) 400)
                   #(if (= "italic" (:font-style %)) 1 0)
-                  #(cm/font-display-variant nil (:font-weight %) (:font-style %))))
+                  variant-name))
        (distinct)
        (sort)
        (map last)
@@ -122,10 +128,41 @@
      :replacements (->> (update-vals choices fonts/get-font-data)
                         (df/font-replacements missing))}))
 
+(defn kept-font-ids
+  "The ids of the missing fonts of `state`, as `use-missing-fonts` answers
+  it, that the user keeps missing: neither replaced nor added to the team."
+  [{:keys [missing replacements statuses]}]
+  (let [chosen (set (map :from-font-id replacements))]
+    (for [{:keys [font-family fonts]} missing
+          :when (not= :added (get statuses font-family))
+          font  fonts
+          :when (not (contains? chosen (:font-id font)))]
+      (:font-id font))))
+
+(defn- find-option
+  "The option for `value`, as the combobox answers it: the id of an option,
+  or the text the user typed, that must be the name of a font."
+  [options value]
+  (let [label (some-> value str/trim str/lower)]
+    (or (d/seek #(= value (:id %)) options)
+        (when-not (str/blank? label)
+          (d/seek #(= label (str/lower (:label %))) options)))))
+
+(defn- show-options
+  "Scroll the list of fonts of `cell` into view once it opens, as the table
+  may scroll."
+  [event]
+  (let [cell (dom/get-current-target event)]
+    (js/requestAnimationFrame
+     #(some-> (dom/query cell "[role='listbox']")
+              (dom/scroll-into-view! #js {:block "nearest"})))))
+
 (mf/defc missing-font-row*
   {::mf/private true}
   [{:keys [font-family variants options status on-choose on-add]}]
   (let [input-ref (mf/use-ref)
+        ;; to clear the field when the text typed in is not a font
+        reset-key* (mf/use-state 0)
 
         on-click-add
         (mf/use-fn #(dom/click (mf/ref-val input-ref)))
@@ -143,9 +180,12 @@
 
         on-change
         (mf/use-fn
-         (mf/deps font-family on-choose)
-         (fn [id]
-           (on-choose font-family id)))]
+         (mf/deps font-family on-choose options)
+         (fn [value]
+           (let [option (find-option options value)]
+             (on-choose font-family (:id option))
+             (when (and (nil? option) (not (str/blank? value)))
+               (swap! reset-key* inc)))))]
 
     [:tr {:class (stl/css :row)}
      [:td {:class (stl/css :name)}
@@ -159,13 +199,16 @@
        variants]]
      [:td {:class (stl/css :arrow)}
       [:> icon* {:icon-id i/row :size "m"}]]
-     [:td {:class (stl/css :choice)}
+     [:td {:class (stl/css :choice)
+           :on-click-capture show-options
+           :on-key-down-capture show-options}
       (if (= :added status)
         [:> text* {:as "span"
                    :typography t/body-small
                    :class (stl/css :added)}
          (tr "dashboard.import.missing-fonts.added")]
-        [:> combobox* {:options options
+        [:> combobox* {:key (deref reset-key*)
+                       :options options
                        :class (stl/css :select)
                        :placeholder (tr "dashboard.import.missing-fonts.choose")
                        :disabled (= :adding status)
@@ -189,7 +232,10 @@
 (mf/defc missing-fonts-table*
   "The table for `state`, as `use-missing-fonts` answers it."
   [{:keys [state]}]
-  (let [{:keys [missing options statuses on-choose on-add]} state]
+  (let [{:keys [missing options statuses on-choose on-add]} state
+        ;; with few rows, the lists of fonts open over the dialog; with more,
+        ;; the rows scroll and the lists open inside them
+        scrollable? (> (count missing) 6)]
     [:table {:class (stl/css :table)}
      [:thead
       [:tr {:class (stl/css :header)}
@@ -198,7 +244,8 @@
        [:th {:class (stl/css :arrow)}]
        [:th {:class (stl/css :header-cell)}
         (tr "dashboard.import.missing-fonts.replace-with")]]]
-     [:tbody {:class (stl/css :body)}
+     [:tbody {:class (stl/css-case :body true
+                                   :scrollable scrollable?)}
       (for [{:keys [font-family fonts]} missing]
         [:> missing-font-row* {:key font-family
                                :font-family font-family

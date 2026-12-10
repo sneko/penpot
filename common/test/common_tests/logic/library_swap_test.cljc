@@ -9,7 +9,6 @@
    [app.common.data :as d]
    [app.common.files.changes-builder :as pcb]
    [app.common.files.validate :as cfv]
-   [app.common.logic.libraries :as cllib]
    [app.common.logic.library-swap :as cll]
    [app.common.test-helpers.components :as thc]
    [app.common.test-helpers.compositions :as tho]
@@ -17,7 +16,7 @@
    [app.common.test-helpers.ids-map :as thi]
    [app.common.test-helpers.shapes :as ths]
    [app.common.test-helpers.tokens :as tht]
-   [app.common.types.container :as ctn]
+   [app.common.types.component :as ctk]
    [app.common.types.text :as txt]
    [app.common.types.tokens-lib :as ctob]
    [app.common.types.tokens-status :as ctos]
@@ -31,7 +30,7 @@
 
 (defn- setup-library
   "A library with a Button that contains an Icon, with all its labels prefixed."
-  [prefix & {:keys [button-name background-name background-color]
+  [prefix & {:keys [button-name background-name background-color heart?]
              :or {button-name "Button" background-name "background" background-color "#000000"}}]
   ;; {:<prefix>-icon-main} [:name Icon]        # [Component :<prefix>-icon]
   ;;     :<prefix>-glyph [:name glyph]
@@ -40,11 +39,19 @@
   ;;     :<prefix>-nested [:name Icon]         @--> [Component :<prefix>-icon]
   ;;         <no-label> [:name glyph]
   ;;     :<prefix>-background [:name background]
+  ;;
+  ;; With `heart?`, another icon:
+  ;; {:<prefix>-heart-main} [:name Heart]      # [Component :<prefix>-heart]
+  ;;     :<prefix>-heart-glyph [:name glyph]
   (let [l (partial label prefix)]
     (-> (thf/sample-file (l "library"))
         (tho/add-simple-component (l "icon") (l "icon-main") (l "glyph")
                                   :root-params {:name "Icon"}
                                   :child-params {:name "glyph"})
+        (cond-> heart?
+          (tho/add-simple-component (l "heart") (l "heart-main") (l "heart-glyph")
+                                    :root-params {:name "Heart"}
+                                    :child-params {:name "glyph"}))
         (tho/add-frame (l "button-main") :name button-name)
         (thc/instantiate-component (l "icon") (l "nested") :parent-label (l "button-main"))
         (ths/add-sample-shape (l "background") :type :rect :name background-name
@@ -64,21 +71,25 @@
   {(:id file) file})
 
 (defn- replacements
+  "The safe replacements of `items`, those ticked at first."
   [items]
-  (into {} (map (juxt :component-id :replacement)) items))
+  (into {} (comp (filter cll/safe-replacement?) (map (juxt :component-id :replacement))) items))
 
 (defn- generate-swap
-  [file source target]
-  (let [libraries (by-id target)
-        items     (cll/find-replacements file (by-id source) (:id source) [target])]
+  "The changes that replace the library `source` by `target` in `file`. With
+  `loaded?`, the old library is there."
+  [file source target & {:keys [loaded? candidates]}]
+  (let [candidates (or candidates [target])
+        items      (cll/find-replacements file (by-id source) (:id source) candidates)
+        file'      (cll/replace-library file (:id source) candidates (replacements items) nil
+                                        (when loaded? source))]
     (cll/generate-changes (pcb/empty-changes)
                           file
-                          (cll/replace-library file (:id source) [target] (replacements items))
-                          libraries)))
+                          (cll/repair file file' (into {} (map (juxt :id identity)) candidates)))))
 
 (defn- swap
-  [file source target]
-  (thf/apply-changes file (generate-swap file source target) :validate? false))
+  [file source target & {:as options}]
+  (thf/apply-changes file (generate-swap file source target options) :validate? false))
 
 (defn- reasons
   [items]
@@ -132,6 +143,15 @@
     (t/is (= :structure (get-in item [:replacement :reason])))
     (t/is (= (thi/id :new-button) (get-in item [:replacement :component-id])))
     (t/is (not (cll/safe-replacement? item)))))
+
+(t/deftest name-is-searched-in-the-libraries-in-order
+  (let [source (setup-library "old")
+        target (setup-library "new")
+        other  (setup-library "other")
+        file   (setup-file source)
+        items  (cll/find-replacements file {} (:id source) [target other])]
+    (t/is (= #{:name} (reasons items)))
+    (t/is (= #{(:id target)} (into #{} (map (comp :library-id :replacement)) items)))))
 
 (t/deftest unknown-component-has-no-replacement
   (let [source (setup-library "old")
@@ -255,22 +275,16 @@
 
 (defn- swap-and-sync
   "Swap, then sync the replaced copies with their new components."
-  [file source target]
+  [file source target & {:as options}]
   (let [items     (cll/find-replacements file (by-id source) (:id source) [target])
         copies    (cll/replaced-copies file
                                        (cll/replace-library file (:id source) [target] (replacements items))
                                        (:id source))
-        file'     (swap file source target)
-        container (ctn/make-container (thf/current-page file') :page)
-        libraries (merge (by-id target) (by-id file'))
-        changes   (reduce (fn [changes {:keys [id]}]
-                            (-> changes
-                                (pcb/with-container container)
-                                (pcb/with-objects (:objects container))
-                                (cllib/generate-sync-shape-direct file' libraries container id false)))
-                          (pcb/empty-changes)
-                          copies)]
-    (thf/apply-changes file' changes :validate? false)))
+        file'     (swap file source target options)
+        libraries (merge (by-id target) (by-id file'))]
+    (thf/apply-changes file'
+                       (cll/generate-sync-changes (pcb/empty-changes) file' libraries copies)
+                       :validate? false)))
 
 (t/deftest replaced-copies-are-the-top-copies
   (let [source (setup-library "old")
@@ -297,6 +311,77 @@
                        (ths/update-shape-by-id (:id background) :touched #{:fill-group}))
         file       (swap-and-sync file source target)]
     (t/is (= "#0000FF" (-> (copy-child file :copy-button :new-background) :fills first :fill-color)))))
+
+(t/deftest sync-after-swap-keeps-the-overrides-of-a-renamed-layer
+  (let [source     (setup-library "old")
+        target     (setup-library "new" :background-name "surface" :background-color "#FF0000")
+        file       (setup-file source)
+        background (copy-child file :copy-button :old-background)
+        file       (-> file
+                       (ths/update-shape-by-id (:id background) :fills [{:fill-color "#0000FF" :fill-opacity 1}])
+                       (ths/update-shape-by-id (:id background) :touched #{:fill-group}))
+        file       (swap-and-sync file source target)
+        background' (copy-child file :copy-button :new-background)]
+    ;; The same layer, not a new one
+    (t/is (= (:id background) (:id background')))
+    (t/is (= "#0000FF" (-> background' :fills first :fill-color)))))
+
+(defn- setup-swapped-file
+  "A file with a copy of the Button whose Icon was swapped for the Heart."
+  [library]
+  (let [file   (thc/instantiate-component (thf/sample-file :file) :old-button :copy-button :library library)
+        nested (copy-child file :copy-button :old-nested)
+        file   (thc/instantiate-component file :old-heart :copy-heart :library library :parent-label :copy-button)
+        heart  (thi/id :copy-heart)]
+    (update-in file [:data :pages-index (thf/current-page-id file) :objects]
+               (fn [objects]
+                 (-> (apply dissoc objects (:id nested) (:shapes nested))
+                     (update heart ctk/set-swap-slot (thi/id :old-nested))
+                     (update-in [(thi/id :copy-button) :shapes]
+                                (fn [shapes]
+                                  (into []
+                                        (comp (remove #{heart})
+                                              (map #(if (= % (:id nested)) heart %)))
+                                        shapes))))))))
+
+(defn- heart-of
+  "The child of the copy of the Button that is a copy of `heart-label`."
+  [file heart-label]
+  (let [page (thf/current-page file)]
+    (->> (:shapes (ths/get-shape file :copy-button))
+         (map #(get-in page [:objects %]))
+         (filter #(= (thi/id heart-label) (:component-id %)))
+         (first))))
+
+(t/deftest swap-keeps-the-swapped-copies
+  (doseq [loaded? [true false]]
+    (let [source (setup-library "old" :heart? true)
+          target (setup-library "new" :heart? true)
+          file   (swap-and-sync (setup-swapped-file source) source target :loaded? loaded?)
+          heart  (heart-of file :new-heart)]
+      (t/is (some? heart))
+      (t/is (= (thi/id :new-nested) (ctk/get-swap-slot heart)))
+      (t/is (nil? (heart-of file :new-icon)))
+      (t/is (= 2 (count (:shapes (ths/get-shape file :copy-button))))))))
+
+(t/deftest swap-keeps-the-swapped-copies-without-replacement
+  (let [source (setup-library "old" :heart? true)
+        target (setup-library "new")
+        file   (swap-and-sync (setup-swapped-file source) source target)
+        heart  (heart-of file :old-heart)]
+    (t/is (some? heart))
+    (t/is (= (thi/id :new-nested) (ctk/get-swap-slot heart)))
+    (t/is (nil? (heart-of file :new-icon)))))
+
+(t/deftest copies-in-copies-not-replaced-stay
+  (let [source (setup-library "old")
+        target (setup-library "new")
+        file   (setup-file source)
+        items  (->> (cll/find-replacements file (by-id source) (:id source) [target])
+                    (filter #(= (thi/id :old-icon) (:component-id %))))
+        file'  (cll/replace-library file (:id source) [target] (replacements items))]
+    (t/is (= (thi/id :old-icon) (:component-id (copy-child file' :copy-button :old-nested))))
+    (t/is (= (thi/id :new-icon) (:component-id (ths/get-shape file' :copy-icon))))))
 
 (t/deftest uses-library-until-all-is-replaced
   (let [source (setup-library "old")

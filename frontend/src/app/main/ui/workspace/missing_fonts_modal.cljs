@@ -7,6 +7,7 @@
 (ns app.main.ui.workspace.missing-fonts-modal
   (:require-macros [app.main.style :as stl])
   (:require
+   [app.main.data.fonts :as df]
    [app.main.data.modal :as modal]
    [app.main.data.workspace.fix-deleted-fonts :as fdf]
    [app.main.store :as st]
@@ -22,8 +23,9 @@
 
 #_{:clojure-lsp/ignore [:clojure-lsp/unused-public-var]}
 (mf/defc missing-fonts-modal*
-  "The fonts that the open file uses and its team does not have. The fonts
-  the user keeps missing are not asked about again for this file."
+  "The fonts that the open file uses and are not available. The fonts the
+  user keeps missing are not asked about again for this file until they log
+  out."
   {::mf/register modal/components
    ::mf/register-as :missing-fonts}
   ;; The modal wrapper passes the props map without camelCasing its keys,
@@ -31,24 +33,18 @@
   [{:keys [fonts file]}]
   (let [team-id (:current-team-id @st/state)
         state   (mfs/use-missing-fonts fonts team-id)
-        {:keys [missing replacements statuses adding?]} state
+        adding? (:adding? state)
 
         on-close
         (mf/use-fn #(st/emit! (modal/hide)))
 
         on-continue
         (mf/use-fn
-         (mf/deps missing replacements statuses file)
+         (mf/deps state file)
          (fn []
-           (let [chosen (set (map :from-font-id replacements))
-                 kept   (for [{:keys [font-family fonts]} missing
-                              :when (not= :added (get statuses font-family))
-                              font  fonts
-                              :when (not (contains? chosen (:font-id font)))]
-                          (:font-id font))]
-             (fdf/dismiss-fonts! file kept)
-             (st/emit! (fdf/fix-missing-fonts file replacements)
-                       (modal/hide)))))]
+           (df/dismiss-fonts! [file] (mfs/kept-font-ids state))
+           (st/emit! (fdf/fix-missing-fonts file (:replacements state))
+                     (modal/hide))))]
 
     [:div {:class (stl/css :modal-overlay)}
      [:div {:class (stl/css :modal-dialog)

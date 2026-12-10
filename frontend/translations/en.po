@@ -7237,7 +7237,7 @@ msgstr "These elements have the same layers or the same value as an element of y
 msgid "workspace.libraries.attach.detached-header"
 msgstr "Detached element"
 
-#: src/app/main/ui/workspace/library_swap.cljs
+#: src/app/main/data/workspace/libraries.cljs
 msgid "workspace.libraries.attach.done"
 msgid_plural "workspace.libraries.attach.done"
 msgstr[0] "1 element reconnected"
@@ -7433,7 +7433,11 @@ msgstr "Copies"
 msgid "workspace.libraries.swap.description"
 msgstr "The components, colors, typographies and tokens will come from the chosen library. The copies take their look, except what was changed by hand in them."
 
-#: src/app/main/ui/workspace/library_swap.cljs
+#: src/app/main/data/workspace/libraries.cljs
+msgid "workspace.libraries.swap.disconnect"
+msgstr "Disconnect %s"
+
+#: src/app/main/data/workspace/libraries.cljs
 msgid "workspace.libraries.swap.done"
 msgid_plural "workspace.libraries.swap.done"
 msgstr[0] "1 element replaced"
@@ -7446,6 +7450,10 @@ msgstr "%s found out of %s"
 #: src/app/main/ui/workspace/library_swap.cljs
 msgid "workspace.libraries.swap.gradient"
 msgstr "Gradient"
+
+#: src/app/main/ui/workspace/library_swap.cljs
+msgid "workspace.libraries.swap.load-failed"
+msgstr "This library could not be loaded."
 
 #: src/app/main/ui/workspace/library_swap.cljs
 msgid "workspace.libraries.swap.missing-components"
@@ -7543,10 +7551,6 @@ msgstr[1] "%s typographies"
 msgid "workspace.libraries.swap.typographies-title"
 msgstr "Typographies"
 
-#: src/app/main/data/workspace/libraries.cljs
-msgid "workspace.libraries.swap.unlinked"
-msgstr "%s is not used in the file anymore: it was disconnected."
-
 #: src/app/main/ui/workspace/library_swap.cljs
 msgid "workspace.libraries.swap.uses-header"
 msgstr "Uses"
@@ -7625,7 +7629,7 @@ msgstr "Used by %s. To remove it, disconnect %s first."
 
 #: src/app/main/ui/workspace/missing_fonts_modal.cljs
 msgid "workspace.missing-fonts.message"
-msgstr "This file uses fonts that are missing in this team. Add them, or choose a font to use instead. Those you keep missing won't be asked about again for this file in this browser."
+msgstr "This file uses fonts that are missing in this team. Add them, or choose a font to use instead. Those you keep missing won't be asked about again for this file until you log out."
 
 #: src/app/main/ui/workspace/missing_fonts_modal.cljs
 msgid "workspace.missing-fonts.title"

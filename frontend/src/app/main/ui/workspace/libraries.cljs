@@ -903,12 +903,13 @@
                                     (dom/get-data "library-id")
                                     (uuid/parse))]
              (modal/show! :replace-library {:file-id file-id
-                                            :library-id library-id}))))
+                                            :library-id library-id
+                                            :origin :libraries}))))
 
         find-detached
         (mf/use-fn
          (mf/deps file-id)
-         #(modal/show! :attach-copies {:file-id file-id}))
+         #(modal/show! :attach-copies {:file-id file-id :origin :libraries}))
 
         go-to-shared
         (mf/use-fn

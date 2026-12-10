@@ -20,7 +20,12 @@
   gap: var(--sp-m);
   inline-size: px2rem(600); // FIXME: This should be a token
   max-inline-size: 90vw;
-  // the list of fonts opens below its field: the dialog must not clip it
+
+  // it grows with the rows, that scroll past a few (see the table)
+  max-block-size: none;
+
+  // with few rows, the list of fonts opens below its field, over the edge
+  // of the dialog: the dialog must not clip it
   overflow: visible;
 
   & > * {

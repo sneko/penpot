@@ -14,12 +14,15 @@
    [app.common.data :as d]
    [app.common.data.macros :as dm]
    [app.common.files.changes-builder :as pcb]
+   [app.common.files.helpers :as cfh]
    [app.common.files.repair :as cfr]
    [app.common.files.tokens :as cfo]
    [app.common.files.validate :as cfv]
+   [app.common.logic.libraries :as cll]
    [app.common.path-names :as cpn]
    [app.common.types.component :as ctk]
    [app.common.types.components-list :as ctkl]
+   [app.common.types.container :as ctn]
    [app.common.types.file :as ctf]
    [app.common.types.library :as ctl]
    [app.common.types.shape :as cts]
@@ -76,25 +79,29 @@
                    [(:name child) (map :color (cts/get-all-colors child))]]))
         (descendants-seq objects shape)))
 
+(defn- features
+  "The layer and look features of `shape`, counted, to compare it with others."
+  [objects shape]
+  {:layers (frequencies (layer-features objects shape))
+   :look   (frequencies (look-features objects shape))})
+
 (defn- similarity-of
-  "How much two collections have in common, from 0 to 1."
-  [coll-a coll-b]
-  (let [count-a (frequencies coll-a)
-        count-b (frequencies coll-b)
-        total   (+ (reduce + (vals count-a)) (reduce + (vals count-b)))
-        common  (reduce-kv (fn [acc item n] (+ acc (min n (get count-b item 0)))) 0 count-a)]
+  "How much two collections, counted with `frequencies`, have in common, from
+  0 to 1."
+  [count-a count-b]
+  (let [total  (+ (reduce + (vals count-a)) (reduce + (vals count-b)))
+        common (reduce-kv (fn [acc item n] (+ acc (min n (get count-b item 0)))) 0 count-a)]
     (if (zero? total)
       1
       (/ (* 2.0 common) total))))
 
 (defn- similarity
-  [objects shape main]
-  (let [main-objects (:objects main)
-        main-root    (:root main)]
-    (+ (* 0.8 (similarity-of (layer-features objects shape)
-                             (layer-features main-objects main-root)))
-       (* 0.2 (similarity-of (look-features objects shape)
-                             (look-features main-objects main-root))))))
+  "How much a shape, given its `looks`, as `features` gives them, looks like
+  `main`."
+  [looks main]
+  (let [main-looks (deref (:features main))]
+    (+ (* 0.8 (similarity-of (:layers looks) (:layers main-looks)))
+       (* 0.2 (similarity-of (:look looks) (:look main-looks))))))
 
 ;; --- Index of the libraries where replacements are searched
 
@@ -125,12 +132,14 @@
          :name (component-name component)
          :root root
          :objects objects
-         :size (count (descendants-seq objects root))}))))
+         :size (count (descendants-seq objects root))
+         ;; Computed once, and only for the mains that are compared
+         :features (delay (features objects root))}))))
 
 (defn- add-main-to-index
-  [index {:keys [objects root component] :as main}]
+  [index {:keys [objects root component library-id] :as main}]
   (let [add-name (fn [names name]
-                   (update names (normalize-name name) (fnil conj #{}) (:component-id main)))]
+                   (update-in names [(normalize-name name) library-id] (fnil conj #{}) (:component-id main)))]
     (-> index
         (update :mains assoc (:component-id main) main)
         (update :owners into
@@ -150,8 +159,15 @@
                     index
                     (keep (partial make-main library)
                           (ctkl/components-seq (:data library)))))
-          {:mains {} :owners {} :full-names {} :names {}}
+          {:mains {} :owners {} :full-names {} :names {} :order (mapv :id candidates)}
           (reverse candidates)))
+
+(defn- ids-by-name
+  "The ids of the mains with the name `name` in `names`, `:names` or
+  `:full-names`, of the first library that has some."
+  [index names name]
+  (let [by-library (get-in index [names (normalize-name name)])]
+    (some #(not-empty (get by-library %)) (:order index))))
 
 ;; --- Copies of a library
 
@@ -234,8 +250,10 @@
   [file libraries]
   (let [shape-ref (fn [{:keys [shape page-id]}] {:page-id page-id :id (:id shape)})
 
+        ;; A copy without library is broken, not missing a library
         copies
         (->> (copy-heads file)
+             (filter #(some? (get-in % [:shape :component-file])))
              (filter #(missing? file libraries (:shape %)))
              (group-by #(get-in % [:shape :component-file]))
              (map-vals (fn [heads]
@@ -306,8 +324,8 @@
 (defn- find-by-name
   [index component heads]
   (let [ids (if (some? component)
-              (get-in index [:full-names (normalize-name (component-name component))])
-              (get-in index [:names (normalize-name (:name (:shape (first heads))))]))]
+              (ids-by-name index :full-names (component-name component))
+              (ids-by-name index :names (:name (:shape (first heads)))))]
     (when (= 1 (count ids))
       {:main (get-in index [:mains (first ids)]) :reason :name})))
 
@@ -317,7 +335,8 @@
   [index component heads]
   (let [{:keys [shape objects]} (first heads)
         size     (count (descendants-seq objects shape))
-        ids      (get-in index [:names (normalize-name (or (:name component) (:name shape)))])
+        ids      (ids-by-name index :names (or (:name component) (:name shape)))
+        looks    (features objects shape)
         mains    (if (seq ids)
                    (map (:mains index) ids)
                    (->> (vals (:mains index))
@@ -325,7 +344,7 @@
                                   (and (pos? main-size)
                                        (<= (* 0.5 main-size) size (* 2 main-size)))))))
         [score main] (->> mains
-                          (map (fn [main] [(similarity objects shape main) main]))
+                          (map (fn [main] [(similarity looks main) main]))
                           (sort-by first >)
                           (first))]
     (when (and (some? main) (>= score min-similarity))
@@ -468,19 +487,43 @@
           [pairs [] main-shapes]
           shapes))
 
+(defn- slot-key
+  "What a swapped copy that takes the place of `main-shape` has as swap slot."
+  [main-shape]
+  (or (ctk/get-swap-slot main-shape) (:id main-shape)))
+
+(defn- positions
+  [shapes]
+  (into {} (map-indexed (fn [index shape] [(:id shape) index])) shapes))
+
 (defn- match-children
-  "Pairs of children of a copy and of a main, and the remaining children of both."
-  [shapes main-shapes]
-  (-> [[] shapes main-shapes]
-      (take-match (fn [shape main-shape]
-                    (and (= (:shape-ref shape) (:id main-shape))
-                         (same-kind? shape main-shape))))
-      (take-match (fn [shape main-shape]
-                    (and (some? (ctk/get-swap-slot shape))
-                         (= (ctk/get-swap-slot shape) (or (ctk/get-swap-slot main-shape) (:id main-shape))))))
-      (take-match (fn [shape main-shape]
-                    (and (= (:name shape) (:name main-shape))
-                         (same-kind? shape main-shape))))))
+  "Pairs of children of a copy and of a main, and the remaining children of
+  both: by reference, by swap slot, by name, then by type at the same place.
+  `old-shape` gives the shape of the old main that a swap slot names, when
+  its library is there."
+  [shapes main-shapes old-shape]
+  (let [position      (positions shapes)
+        main-position (positions main-shapes)]
+    (-> [[] shapes main-shapes]
+        (take-match (fn [shape main-shape]
+                      (and (= (:shape-ref shape) (:id main-shape))
+                           (same-kind? shape main-shape))))
+        ;; The slot names a shape of the main, of the new library or of the
+        ;; old one: then the shape of the new main with the same name
+        (take-match (fn [shape main-shape]
+                      (when-let [slot (ctk/get-swap-slot shape)]
+                        (or (= slot (slot-key main-shape))
+                            (let [old (old-shape slot)]
+                              (and (some? old)
+                                   (= (:name old) (:name main-shape))
+                                   (same-kind? old main-shape)))))))
+        (take-match (fn [shape main-shape]
+                      (and (= (:name shape) (:name main-shape))
+                           (same-kind? shape main-shape))))
+        ;; Renamed in the new main, or a swapped copy without its old main
+        (take-match (fn [shape main-shape]
+                      (and (= (position (:id shape)) (main-position (:id main-shape)))
+                           (same-kind? shape main-shape)))))))
 
 (defn- link-shape
   [shape main-shape]
@@ -491,27 +534,30 @@
 
 (defn- link-children
   "Make the shapes below `shape` refer to those below `main-shape`. The swapped
-  copies keep their component, which does not come from the main."
-  [objects shape main-objects main-shape]
-  (let [[pairs] (match-children (children objects shape) (children main-objects main-shape))]
+  copies keep their component, which does not come from the main, and take
+  the place of the shape of the new main."
+  [objects shape main-objects main-shape old-shape]
+  (let [[pairs] (match-children (children objects shape) (children main-objects main-shape) old-shape)]
     (reduce (fn [objects [child main-child]]
               (if (some? (ctk/get-swap-slot child))
-                objects
+                (update objects (:id child)
+                        #(-> (ctk/remove-swap-slot %)
+                             (ctk/set-swap-slot (slot-key main-child))))
                 (-> objects
                     (update (:id child) link-shape main-child)
-                    (link-children child main-objects main-child))))
+                    (link-children child main-objects main-child old-shape))))
             objects
             pairs)))
 
 (defn- link-copy
   "Make the shape a copy of `main`, and the shapes below it refer to its shapes."
-  [objects shape-id {:keys [library-id component-id root] :as main}]
+  [objects shape-id {:keys [library-id component-id root] :as main} old-shape]
   (-> objects
       (update shape-id assoc
               :component-id component-id
               :component-file library-id
               :shape-ref (:id root))
-      (link-children (get objects shape-id) (:objects main) root)))
+      (link-children (get objects shape-id) (:objects main) root old-shape)))
 
 ;; --- Replacement of a library
 
@@ -570,40 +616,79 @@
             shape
             @color-libraries)))
 
+(defn- shape-finder
+  "A function that gives the shape of the pages of `library` with an id, if
+  the library is there."
+  [library]
+  (let [pages (vals (get-in library [:data :pages-index]))]
+    (fn [id]
+      (some #(get-in % [:objects id]) pages))))
+
+(defn- follow-local-mains
+  "Make the nested copies of `source-id` that follow a shape of the file take
+  its component, when the swap changed it: those in the copies of a local
+  component whose main has a replaced copy. Those that follow a library
+  stay as they are, as the copy that contains them."
+  [file source-id]
+  (loop [file  file
+         heads (into {}
+                     (for [[page-id page] (get-in file [:data :pages-index])
+                           shape          (vals (:objects page))
+                           :when          (ctk/instance-head? shape)]
+                       [(:id shape) [page-id shape]]))]
+    ;; A copy can follow another one that follows a main: until none changes
+    (let [updates (for [[id [page-id shape]] heads
+                        :when (and (copy-head? shape)
+                                   (= source-id (:component-file shape))
+                                   (follows-parent? (get-in file [:data :pages-index page-id :objects]) shape))
+                        :let  [[_ ref] (get heads (:shape-ref shape))]
+                        :when (and (some? ref) (not= source-id (:component-file ref)))]
+                    [id page-id (assoc shape
+                                       :component-id (:component-id ref)
+                                       :component-file (:component-file ref))])]
+      (if (empty? updates)
+        file
+        (recur (reduce (fn [file [id page-id shape]]
+                         (assoc-in file [:data :pages-index page-id :objects id] shape))
+                       file
+                       updates)
+               (reduce (fn [heads [id page-id shape]]
+                         (assoc heads id [page-id shape]))
+                       heads
+                       updates))))))
+
 (defn replace-library
   "Replace the copies of components of the library `source-id` by copies of the
   components in `replacements`, a map of component ids to maps with the
   `:library-id` and `:component-id` of the new one. The copies keep their look.
-  The colors and typographies that are also in `candidates` come from them,
-  or those of `assets`, as `replace-assets` takes them, when given."
+  The copies inside them follow, but a swapped one keeps its component, in
+  the same place. The colors and typographies that are also in `candidates`
+  come from them, or those of `assets`, as `replace-assets` takes them, when
+  given. `source` is the library `source-id`, when it is there."
   ([file source-id candidates replacements]
-   (replace-library file source-id candidates replacements nil))
+   (replace-library file source-id candidates replacements nil nil))
   ([file source-id candidates replacements assets]
-   (let [index    (make-index candidates)
-         get-main (fn [shape]
-                    (when (and (copy-head? shape)
-                               (= source-id (:component-file shape)))
-                      (when-let [{:keys [component-id]} (get replacements (:component-id shape))]
-                        (get-in index [:mains component-id]))))
+   (replace-library file source-id candidates replacements assets nil))
+  ([file source-id candidates replacements assets source]
+   (let [index     (make-index candidates)
+         old-shape (shape-finder source)
+         get-main  (fn [shape]
+                     (when (and (copy-head? shape)
+                                (= source-id (:component-file shape)))
+                       (when-let [{:keys [component-id]} (get replacements (:component-id shape))]
+                         (get-in index [:mains component-id]))))
 
+         ;; The nested copies that follow their parent are linked with it
          replace-in-page
          (fn [page]
            (let [objects (:objects page)
-                 heads   (for [shape (vals objects)
-                               :let  [main (get-main shape)]
-                               :when (some? main)]
-                           [shape main])
-                 {following true leading false} (group-by #(follows-parent? objects (first %)) heads)
-                 objects (reduce (fn [objects [shape main]]
-                                   (update objects (:id shape) assoc
-                                           :component-id (:component-id main)
-                                           :component-file (:library-id main)))
+                 objects (reduce (fn [objects shape]
+                                   (if-let [main (when-not (follows-parent? objects shape)
+                                                   (get-main shape))]
+                                     (link-copy objects (:id shape) main old-shape)
+                                     objects))
                                  objects
-                                 following)
-                 objects (reduce (fn [objects [shape main]]
-                                   (link-copy objects (:id shape) main))
-                                 objects
-                                 leading)]
+                                 (vals objects))]
              (assoc page :objects
                     (reduce-kv (fn [objects id shape]
                                  (let [shape' (replace-assets shape source-id candidates assets)]
@@ -613,7 +698,8 @@
                                objects
                                objects))))]
 
-     (update-in file [:data :pages-index] d/update-vals replace-in-page))))
+     (-> (update-in file [:data :pages-index] d/update-vals replace-in-page)
+         (follow-local-mains source-id)))))
 
 (defn uses-library?
   "Whether `file` takes its tokens from the library `library-id`, or a shape of
@@ -659,8 +745,9 @@
         find-match
         (fn [objects shape]
           (when-let [mains (get structures (structure objects shape))]
-            (let [[score main] (->> mains
-                                    (map (fn [main] [(similarity objects shape main) main]))
+            (let [looks        (features objects shape)
+                  [score main] (->> mains
+                                    (map (fn [main] [(similarity looks main) main]))
                                     (sort-by first >)
                                     (first))]
               {:main main :reason :structure :similarity score})))
@@ -726,9 +813,9 @@
     (reduce (fn [objects [child main-child]]
               (attach-shape objects child root main main-child))
             (assoc objects (:id shape)
-                   (cond-> (link-shape shape main-shape)
-                     (seq touched)
-                     (assoc :touched touched)))
+                   (if (seq touched)
+                     (assoc (link-shape shape main-shape) :touched touched)
+                     (dissoc (link-shape shape main-shape) :touched)))
             (map vector (children objects shape) (children main-objects main-shape)))))
 
 (defn attach-copies
@@ -812,7 +899,8 @@
     (reduce-kv (fn [result [asset-type key] values]
                  (if-let [matches (seq (get-in index [asset-type key]))]
                    (update result asset-type conj
-                           {:id (dm/str (d/name asset-type) "-" (hash key))
+                           ;; The value itself, that two assets cannot share
+                           {:id (dm/str (d/name asset-type) "-" (str/replace (str/join "_" key) #"\s" "-"))
                             :key key
                             :value (:value (first values))
                             :uses (count (into #{} (map :shape-id) values))
@@ -993,32 +1081,64 @@
                   id)))
         objects'))
 
+(defn repair
+  "`file'`, a change of `file` in which only shapes have changed, with what
+  makes it invalid repaired, as the swap slots of the nested copies that are
+  not those of the main. Only the errors of the changed shapes and of those
+  below them are repaired: the others were there before."
+  [file file' libraries]
+  (let [pages     (get-in file' [:data :pages-index])
+        affected  (into #{}
+                        (mapcat (fn [[page-id page]]
+                                  (let [objects (:objects page)
+                                        ids     (changed-ids (get-in file [:data :pages-index page-id :objects]) objects)]
+                                    (concat ids (mapcat #(cfh/get-children-ids objects %) ids)))))
+                        pages)
+        changes   (into []
+                        (keep (fn [[page-id page]]
+                                (when (seq (changed-ids (get-in file [:data :pages-index page-id :objects])
+                                                        (:objects page)))
+                                  {:type :mod-obj :page-id page-id})))
+                        pages)
+        libraries (dissoc libraries (:id file))]
+    (if (empty? affected)
+      file'
+      (:file (cfr/repair-file-until-valid
+              file'
+              libraries
+              (fn [file _]
+                (->> (cfv/validate-file-affected file libraries changes)
+                     (filter #(contains? affected (:shape-id %)))
+                     (not-empty))))))))
+
 (defn generate-changes
   "The changes, with their undo, that turn `file` into `file'`, in which only
-  shapes have changed. Adds the changes needed for the result to be valid,
-  as the swap slots of the nested copies that are not those of the main."
-  [changes file file' libraries]
-  (let [page-changes (into []
-                           (keep (fn [[page-id page]]
-                                   (when (seq (changed-ids (get-in file [:data :pages-index page-id :objects])
-                                                           (:objects page)))
-                                     {:type :mod-obj :page-id page-id})))
-                           (get-in file' [:data :pages-index]))
-
-        libraries    (dissoc libraries (:id file))
-        result       (cfr/repair-file-until-valid
-                      file'
-                      libraries
-                      (fn [file _] (cfv/validate-file-affected file libraries page-changes)))
-        pages        (get-in result [:file :data :pages-index])]
-    (reduce (fn [changes {:keys [page-id]}]
-              (let [page     (get-in file [:data :pages-index page-id])
-                    objects' (get-in pages [page-id :objects])]
+  shapes have changed. `repair` makes `file'` valid first."
+  [changes file file']
+  (reduce (fn [changes [page-id page']]
+            (let [page (get-in file [:data :pages-index page-id])
+                  ids  (changed-ids (:objects page) (:objects page'))]
+              (if (seq ids)
                 (-> changes
                     (pcb/with-page page)
                     (pcb/with-objects (:objects page))
-                    (pcb/update-shapes (changed-ids (:objects page) objects')
-                                       #(get objects' (:id %))
-                                       {:ignore-touched true}))))
-            changes
-            page-changes)))
+                    (pcb/update-shapes ids
+                                       #(get-in page' [:objects (:id %)])
+                                       {:ignore-touched true}))
+                changes)))
+          changes
+          (get-in file' [:data :pages-index])))
+
+(defn generate-sync-changes
+  "The changes that sync the `copies` of `file`, maps of their `:page-id` and
+  `:id`, with their components in `libraries`. What was changed by hand in
+  them stays."
+  [changes file libraries copies]
+  (reduce (fn [changes {:keys [page-id id]}]
+            (let [container (ctn/get-container (:data file) :page page-id)]
+              (-> changes
+                  (pcb/with-container container)
+                  (pcb/with-objects (:objects container))
+                  (cll/generate-sync-shape-direct file libraries container id false))))
+          changes
+          copies))

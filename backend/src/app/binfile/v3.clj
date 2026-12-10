@@ -958,14 +958,6 @@
      :components components
      :plugin-data plugin-data}))
 
-(defn- get-team-fonts
-  "The families of the custom fonts of the team, by font id as used in files."
-  [{:keys [::db/conn ::bfc/team-id]}]
-  (->> (db/query conn :team-font-variant {:team-id team-id :deleted-at nil})
-       (reduce (fn [result {:keys [font-id font-family]}]
-                 (assoc result (str "custom-" font-id) font-family))
-               {})))
-
 (defn- relink-fonts
   "Relink the fonts of the file data to those of the team, and take note of the
   ones that remain missing, for the user to choose what to do with them."
@@ -1309,7 +1301,7 @@
   (let [files    (get manifest :files)
         total    (count files)
         cfg      (assoc cfg
-                        ::team-fonts (get-team-fonts cfg)
+                        ::team-fonts (bfc/get-team-fonts (::db/conn cfg) (::bfc/team-id cfg))
                         ::missing-fonts (volatile! #{}))
         file-ids (reduce (fn [result [index file]]
                            (let [name' (get file :name)

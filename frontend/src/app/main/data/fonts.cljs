@@ -514,3 +514,21 @@
       :font-variant-id (:id variant)
       :font-weight (str (:weight variant))
       :font-style (:style variant)})))
+
+(defn dismissed-fonts
+  "The ids of the missing fonts of the file that the user chose to keep.
+  The choice lasts until the user logs out."
+  [file-id]
+  (get-in @storage/user [::dismissed-fonts (str file-id)] #{}))
+
+(defn dismiss-fonts!
+  "Do not ask again about the missing fonts with `font-ids` in the files
+  with `file-ids`."
+  [file-ids font-ids]
+  (when (seq font-ids)
+    (swap! storage/user
+           (fn [storage]
+             (reduce (fn [storage file-id]
+                       (update-in storage [::dismissed-fonts (str file-id)] (fnil into #{}) font-ids))
+                     storage
+                     file-ids)))))

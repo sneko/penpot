@@ -10,9 +10,11 @@
    [app.common.data :as d]
    [app.common.data.macros :as dm]
    [app.common.exceptions :as ex]
+   [app.common.files.fonts :as cff]
    [app.common.logging :as log]
    [app.main.data.dashboard :as dd]
    [app.main.data.event :as ev]
+   [app.main.data.fonts :as df]
    [app.main.data.imports :as imp]
    [app.main.data.jobs :as dj]
    [app.main.data.modal :as modal]
@@ -863,6 +865,14 @@
                    :on-click on-confirm-library-links}
        (tr "dashboard.import.confirm-library-links")]]]]])
 
+(defn- fix-file-fonts
+  "Fix the fonts of `file-ids` in batches, one after the other."
+  [file-ids replacements]
+  (->> (rx/from (partition-all cff/max-files-per-fix file-ids))
+       (rx/mapcat #(rp/cmd! :fix-file-fonts {:file-ids (vec %)
+                                             :font-replacements replacements}))
+       (rx/reduce into [])))
+
 (mf/defc import-missing-fonts-stage*
   "The fonts that the imported files use and the team does not have.
   Continue fixes the imported files with the choices of the user."
@@ -876,15 +886,17 @@
 
         on-continue
         (mf/use-fn
-         (mf/deps replacements added? file-ids on-done)
+         (mf/deps state replacements added? file-ids on-done)
          (fn [event]
            (dom/prevent-default event)
+           ;; the fonts kept missing here are not asked about again when
+           ;; the files open
+           (df/dismiss-fonts! file-ids (mfs/kept-font-ids state))
            (if (and (empty? replacements) (not added?))
              (on-done)
              (do
                (reset! saving* true)
-               (->> (rp/cmd! :fix-file-fonts {:file-ids (vec file-ids)
-                                              :font-replacements replacements})
+               (->> (fix-file-fonts file-ids replacements)
                     (rx/subs! (fn [_] (on-done))
                               (fn [cause]
                                 (reset! saving* false)

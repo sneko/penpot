@@ -6847,7 +6847,7 @@ msgstr "Ces éléments ont les mêmes calques ou la même valeur qu'un élément
 msgid "workspace.libraries.attach.detached-header"
 msgstr "Élément détaché"
 
-#: src/app/main/ui/workspace/library_swap.cljs
+#: src/app/main/data/workspace/libraries.cljs
 msgid "workspace.libraries.attach.done"
 msgid_plural "workspace.libraries.attach.done"
 msgstr[0] "1 élément reconnecté"
@@ -7037,7 +7037,11 @@ msgstr "Copies"
 msgid "workspace.libraries.swap.description"
 msgstr "Les composants, couleurs, typographies et tokens viendront de la bibliothèque choisie. Les copies prennent leur apparence, sauf ce qui y a été modifié à la main."
 
-#: src/app/main/ui/workspace/library_swap.cljs
+#: src/app/main/data/workspace/libraries.cljs
+msgid "workspace.libraries.swap.disconnect"
+msgstr "Déconnecter %s"
+
+#: src/app/main/data/workspace/libraries.cljs
 msgid "workspace.libraries.swap.done"
 msgid_plural "workspace.libraries.swap.done"
 msgstr[0] "1 élément remplacé"
@@ -7045,11 +7049,15 @@ msgstr[1] "%s éléments remplacés"
 
 #: src/app/main/ui/workspace/library_swap.cljs
 msgid "workspace.libraries.swap.found"
-msgstr "%s retrouvés sur %s"
+msgstr "Retrouvés : %s sur %s"
 
 #: src/app/main/ui/workspace/library_swap.cljs
 msgid "workspace.libraries.swap.gradient"
 msgstr "Dégradé"
+
+#: src/app/main/ui/workspace/library_swap.cljs
+msgid "workspace.libraries.swap.load-failed"
+msgstr "Cette bibliothèque n'a pas pu être chargée."
 
 #: src/app/main/ui/workspace/library_swap.cljs
 msgid "workspace.libraries.swap.missing-components"
@@ -7147,10 +7155,6 @@ msgstr[1] "%s typographies"
 msgid "workspace.libraries.swap.typographies-title"
 msgstr "Typographies"
 
-#: src/app/main/data/workspace/libraries.cljs
-msgid "workspace.libraries.swap.unlinked"
-msgstr "%s n'est plus utilisée dans le fichier : elle a été déconnectée."
-
 #: src/app/main/ui/workspace/library_swap.cljs
 msgid "workspace.libraries.swap.uses-header"
 msgstr "Utilisations"
@@ -7221,7 +7225,7 @@ msgstr "MISES À JOUR"
 
 #: src/app/main/ui/workspace/missing_fonts_modal.cljs
 msgid "workspace.missing-fonts.message"
-msgstr "Ce fichier utilise des polices absentes de cette équipe. Ajoutez-les, ou choisissez une police à utiliser à la place. Celles que vous gardez manquantes ne vous seront plus proposées pour ce fichier dans ce navigateur."
+msgstr "Ce fichier utilise des polices absentes de cette équipe. Ajoutez-les, ou choisissez une police à utiliser à la place. Celles que vous gardez manquantes ne vous seront plus signalées pour ce fichier jusqu'à votre déconnexion."
 
 #: src/app/main/ui/workspace/missing_fonts_modal.cljs
 msgid "workspace.missing-fonts.title"
