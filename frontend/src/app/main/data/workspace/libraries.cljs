@@ -12,6 +12,7 @@
    [app.common.files.changes-builder :as pcb]
    [app.common.files.helpers :as cfh]
    [app.common.files.shapes-helpers :as cfsh]
+   [app.common.files.tokens :as cfo]
    [app.common.geom.point :as gpt]
    [app.common.logging :as log]
    [app.common.logic.libraries :as cll]
@@ -40,6 +41,7 @@
    [app.main.data.modal :as modal]
    [app.main.data.notifications :as ntf]
    [app.main.data.persistence :as dps]
+   [app.main.data.tokenscript :as ts]
    [app.main.data.workspace :as-alias dw]
    [app.main.data.workspace.groups :as dwg]
    [app.main.data.workspace.notifications :as-alias dwn]
@@ -50,6 +52,7 @@
    [app.main.data.workspace.specialized-panel :as dwsp]
    [app.main.data.workspace.thumbnails :as dwt]
    [app.main.data.workspace.thumbnails-wasm :as dwt.wasm]
+   [app.main.data.workspace.tokens.library-edit :as dwtl]
    [app.main.data.workspace.tokens.propagation :as dwtp]
    [app.main.data.workspace.transforms :as dwtr]
    [app.main.data.workspace.undo :as dwu]
@@ -2140,6 +2143,33 @@
   (clsw/find-replacements file libraries source-id
                           (get-swap-candidates (dissoc libraries source-id) (:id file) target-id)))
 
+(defn get-token-replacements
+  "The tokens applied in the file, each with the token of the library
+  `target-id` that replaces it."
+  [file libraries source-id target-id]
+  (let [tokens-of (fn [library-id status]
+                    (when-let [lib (get-in libraries [library-id :data :tokens-lib])]
+                      {:lib lib :status status}))]
+    ;; The file has the status of its tokens source, the library its own
+    (clsw/find-token-replacements file
+                                  (tokens-of source-id (get-in file [:data :tokens-status]))
+                                  (tokens-of target-id (get-in libraries [target-id :data :tokens-status]))
+                                  ts/resolve-sets)))
+
+(defn get-active-theme-names
+  "The names of the themes of `tokens-lib` active in `status`."
+  [tokens-lib status]
+  (when (and (some? tokens-lib) (some? status))
+    (mapv :name (cfo/get-active-themes status tokens-lib))))
+
+(defn get-asset-replacements
+  "The colors and typographies of the library `source-id` used in the file,
+  each with the one that can replace it, searched first in the library
+  `target-id`."
+  [file libraries source-id target-id]
+  (clsw/find-asset-replacements file libraries source-id
+                                (get-swap-candidates (dissoc libraries source-id) (:id file) target-id)))
+
 (defn- commit-file-update
   [it state file file']
   (let [libraries (refs/select-libraries (:files state) (:id file))
@@ -2171,7 +2201,7 @@
           (rx/empty))))))
 
 (defn- apply-library-replacement
-  [file-id source-id target-id replacements]
+  [file-id source-id target-id replacements assets tokens]
   (ptk/reify ::apply-library-replacement
     ptk/WatchEvent
     (watch [it state _]
@@ -2179,7 +2209,9 @@
             libraries  (-> (refs/select-libraries (:files state) file-id)
                            (dissoc source-id))
             candidates (get-swap-candidates libraries file-id target-id)
-            file'      (clsw/replace-library file source-id candidates replacements)
+            file'      (cond-> (clsw/replace-library file source-id candidates replacements assets)
+                         (some? tokens) (-> (clsw/replace-tokens tokens)
+                                            (assoc-in [:data :tokens-source] target-id)))
             source     (get-in state [:files source-id])
             ;; Nothing of the old library left: it is removed from the file
             unlink?    (and (= file-id (:library-of source))
@@ -2189,8 +2221,10 @@
         (rx/concat
          (rx/of (dwu/start-undo-transaction undo-id))
          (commit-file-update it state file file')
-         (rx/of (sync-copies file-id (clsw/replaced-copies file file' source-id))
-                (dwu/commit-undo-transaction undo-id))
+         (rx/of (sync-copies file-id (clsw/replaced-copies file file' source-id)))
+         (when (some? tokens)
+           (rx/of (dwtl/set-tokens-source target-id)))
+         (rx/of (dwu/commit-undo-transaction undo-id))
          (when unlink?
            (rx/of (unlink-file-from-library file-id source-id)
                   (ntf/info (tr "workspace.libraries.swap.unlinked" (:name source))))))))))
@@ -2199,11 +2233,15 @@
   "Replace in the file the copies of components of the library `source-id`, that
   may be missing. `replacements` maps the ids of those components to the new
   ones. The copies then take the look of their new components, except what
-  was changed by hand in them. When the library `target-id` is not linked yet,
+  was changed by hand in them. `assets` maps `:colors` and `:typographies` to
+  maps of the ids of the old ones to the `:library-id` and `:id` of the new
+  ones. With `tokens`, a map of the names of the tokens applied in the file
+  to those of the library `target-id`, the file takes its tokens from it:
+  the tokens that are not in the map are no longer applied. When the library `target-id` is not linked yet,
   `library` is its content, loaded with `load-library-preview`, and it is
   linked first. The library `source-id` is removed from the file when nothing
   uses it anymore."
-  [file-id source-id target-id replacements & {:keys [library]}]
+  [file-id source-id target-id replacements & {:keys [library assets tokens]}]
   (ptk/reify ::replace-library
     ev/Event
     (-data [_]
@@ -2214,7 +2252,7 @@
 
     ptk/WatchEvent
     (watch [_ state _]
-      (let [replace (rx/of (apply-library-replacement file-id source-id target-id replacements))]
+      (let [replace (rx/of (apply-library-replacement file-id source-id target-id replacements assets tokens))]
         (if (and (some? library) (nil? (get-in state [:files target-id :data])))
           (->> (rx/concat (connect-library file-id library) replace)
                (rx/catch (fn [cause]
@@ -2254,21 +2292,33 @@
   [file libraries]
   (clsw/find-detached-copies file (get-swap-candidates libraries (:id file) nil)))
 
+(defn get-detached-assets
+  "The colors and typographies of the file without a library that have the
+  same value as one of its libraries."
+  [file libraries]
+  (clsw/find-detached-assets file (get-swap-candidates libraries (:id file) nil)))
+
 (defn attach-copies
   "Make the boards in `items`, as `get-detached-copies` gives them, copies of
-  their components again."
-  [file-id items]
-  (ptk/reify ::attach-copies
-    ev/Event
-    (-data [_]
-      {::ev/name "attach-copies"
-       :file-id file-id
-       :copies (count items)})
+  their components again, and the colors and typographies of `assets`, as
+  `clsw/attach-assets` takes them, come from their libraries."
+  ([file-id items]
+   (attach-copies file-id items nil))
+  ([file-id items assets]
+   (ptk/reify ::attach-copies
+     ev/Event
+     (-data [_]
+       {::ev/name "attach-copies"
+        :file-id file-id
+        :copies (count items)
+        :colors (count (:colors assets))
+        :typographies (count (:typographies assets))})
 
-    ptk/WatchEvent
-    (watch [it state _]
-      (let [file       (dsh/lookup-file state file-id)
-            libraries  (refs/select-libraries (:files state) file-id)
-            candidates (get-swap-candidates libraries file-id nil)]
-        (commit-file-update it state file
-                            (clsw/attach-copies file candidates items))))))
+     ptk/WatchEvent
+     (watch [it state _]
+       (let [file       (dsh/lookup-file state file-id)
+             libraries  (refs/select-libraries (:files state) file-id)
+             candidates (get-swap-candidates libraries file-id nil)]
+         (commit-file-update it state file
+                             (-> (clsw/attach-copies file candidates items)
+                                 (clsw/attach-assets assets))))))))

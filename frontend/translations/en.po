@@ -7231,7 +7231,7 @@ msgstr "Component"
 
 #: src/app/main/ui/workspace/library_swap.cljs
 msgid "workspace.libraries.attach.description"
-msgstr "These boards have the same layers as a component of your libraries. Check the ones to reconnect: their look will not change."
+msgstr "These elements have the same layers or the same value as an element of your libraries. Check the ones to reconnect: their look will not change."
 
 #: src/app/main/ui/workspace/library_swap.cljs
 msgid "workspace.libraries.attach.detached-header"
@@ -7240,20 +7240,24 @@ msgstr "Detached element"
 #: src/app/main/ui/workspace/library_swap.cljs
 msgid "workspace.libraries.attach.done"
 msgid_plural "workspace.libraries.attach.done"
-msgstr[0] "1 component reconnected"
-msgstr[1] "%s components reconnected"
+msgstr[0] "1 element reconnected"
+msgstr[1] "%s elements reconnected"
 
 #: src/app/main/ui/workspace/library_swap.cljs
 msgid "workspace.libraries.attach.empty"
-msgstr "No detached component found."
+msgstr "No detached element found."
 
 #: src/app/main/ui/workspace/library_swap.cljs
 msgid "workspace.libraries.attach.find"
-msgstr "Find detached components"
+msgstr "Find detached elements"
+
+#: src/app/main/ui/workspace/library_swap.cljs
+msgid "workspace.libraries.attach.library-header"
+msgstr "Library"
 
 #: src/app/main/ui/workspace/library_swap.cljs
 msgid "workspace.libraries.attach.title"
-msgstr "Detached components"
+msgstr "Detached elements"
 
 #: src/app/main/data/workspace/libraries.cljs:1963
 msgid "workspace.libraries.broken-library-disconnected"
@@ -7402,6 +7406,20 @@ msgid "workspace.libraries.swap.choose-library"
 msgstr "Choose a library"
 
 #: src/app/main/ui/workspace/library_swap.cljs
+msgid "workspace.libraries.swap.colors"
+msgid_plural "workspace.libraries.swap.colors"
+msgstr[0] "1 color"
+msgstr[1] "%s colors"
+
+#: src/app/main/ui/workspace/library_swap.cljs
+msgid "workspace.libraries.swap.colors-title"
+msgstr "Colors"
+
+#: src/app/main/ui/workspace/library_swap.cljs
+msgid "workspace.libraries.swap.components-title"
+msgstr "Components"
+
+#: src/app/main/ui/workspace/library_swap.cljs
 msgid "workspace.libraries.swap.copies"
 msgid_plural "workspace.libraries.swap.copies"
 msgstr[0] "1 copy"
@@ -7413,21 +7431,25 @@ msgstr "Copies"
 
 #: src/app/main/ui/workspace/library_swap.cljs
 msgid "workspace.libraries.swap.description"
-msgstr "The components will come from the chosen library. The copies take their look, except what was changed by hand in them."
+msgstr "The components, colors, typographies and tokens will come from the chosen library. The copies take their look, except what was changed by hand in them."
 
 #: src/app/main/ui/workspace/library_swap.cljs
 msgid "workspace.libraries.swap.done"
 msgid_plural "workspace.libraries.swap.done"
-msgstr[0] "1 component replaced"
-msgstr[1] "%s components replaced"
+msgstr[0] "1 element replaced"
+msgstr[1] "%s elements replaced"
 
 #: src/app/main/ui/workspace/library_swap.cljs
 msgid "workspace.libraries.swap.found"
-msgstr "%s components found out of %s"
+msgstr "%s found out of %s"
+
+#: src/app/main/ui/workspace/library_swap.cljs
+msgid "workspace.libraries.swap.gradient"
+msgstr "Gradient"
 
 #: src/app/main/ui/workspace/library_swap.cljs
 msgid "workspace.libraries.swap.missing-components"
-msgstr "Components missing in %s"
+msgstr "Missing in %s"
 
 #: src/app/main/ui/workspace/library_swap.cljs
 msgid "workspace.libraries.swap.missing-library"
@@ -7442,6 +7464,16 @@ msgid "workspace.libraries.swap.not-linked"
 msgstr "%s is not connected"
 
 #: src/app/main/ui/workspace/library_swap.cljs
+msgid "workspace.libraries.swap.nothing"
+msgstr "Nothing of this library is used in the file."
+
+#: src/app/main/ui/workspace/library_swap.cljs
+msgid "workspace.libraries.swap.pages"
+msgid_plural "workspace.libraries.swap.pages"
+msgstr[0] "on 1 page"
+msgstr[1] "on %s pages"
+
+#: src/app/main/ui/workspace/library_swap.cljs
 msgid "workspace.libraries.swap.reconnect"
 msgstr "Reconnect"
 
@@ -7451,7 +7483,7 @@ msgstr "Replace"
 
 #: src/app/main/ui/workspace/library_swap.cljs
 msgid "workspace.libraries.swap.search"
-msgstr "Search a component"
+msgstr "Search"
 
 #: src/app/main/ui/workspace/library_swap.cljs
 msgid "workspace.libraries.swap.select-all"
@@ -7475,9 +7507,49 @@ msgstr[1] "%s copies to replace"
 msgid "workspace.libraries.swap.to-review"
 msgstr "To review"
 
+#: src/app/main/ui/workspace/library_swap.cljs
+msgid "workspace.libraries.swap.tokens-detached"
+msgstr "Will be detached"
+
+#: src/app/main/ui/workspace/library_swap.cljs
+msgid "workspace.libraries.swap.tokens-lost"
+msgid_plural "workspace.libraries.swap.tokens-lost"
+msgstr[0] "A file has only one tokens source: 1 token unticked or without a match in it will no longer be applied. Its shapes keep their current value."
+msgstr[1] "A file has only one tokens source: %s tokens unticked or without a match in it will no longer be applied. Their shapes keep their current value."
+
+#: src/app/main/ui/workspace/library_swap.cljs
+msgid "workspace.libraries.swap.tokens-none"
+msgstr "%s has no tokens: the file keeps its tokens source."
+
+#: src/app/main/ui/workspace/library_swap.cljs
+msgid "workspace.libraries.swap.tokens-source"
+msgstr "tokens source"
+
+#: src/app/main/ui/workspace/library_swap.cljs
+msgid "workspace.libraries.swap.tokens-take"
+msgstr "Take the tokens from %s"
+
+#: src/app/main/ui/workspace/library_swap.cljs
+msgid "workspace.libraries.swap.tokens-title"
+msgstr "Tokens"
+
+#: src/app/main/ui/workspace/library_swap.cljs
+msgid "workspace.libraries.swap.typographies"
+msgid_plural "workspace.libraries.swap.typographies"
+msgstr[0] "1 typography"
+msgstr[1] "%s typographies"
+
+#: src/app/main/ui/workspace/library_swap.cljs
+msgid "workspace.libraries.swap.typographies-title"
+msgstr "Typographies"
+
 #: src/app/main/data/workspace/libraries.cljs
 msgid "workspace.libraries.swap.unlinked"
 msgstr "%s is not used in the file anymore: it was disconnected."
+
+#: src/app/main/ui/workspace/library_swap.cljs
+msgid "workspace.libraries.swap.uses-header"
+msgstr "Uses"
 
 #: src/app/main/ui/workspace/sidebar/options/menus/text.cljs:552
 msgid "workspace.libraries.text.mixed-tokens"

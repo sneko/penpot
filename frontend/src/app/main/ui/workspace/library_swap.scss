@@ -65,11 +65,61 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   column-gap: var(--sp-l);
-  max-block-size: 40vh;
   margin: 0;
   padding: 0;
-  overflow-y: auto;
   list-style: none;
+}
+
+.content {
+  display: grid;
+  gap: var(--sp-m);
+  align-content: start;
+}
+
+// All the lists scroll together
+.sections {
+  display: grid;
+  gap: var(--sp-xl);
+  max-block-size: 50vh;
+  overflow-y: auto;
+}
+
+.section {
+  display: grid;
+  gap: var(--sp-s);
+}
+
+.section-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-s);
+}
+
+.section-detail {
+  color: var(--color-foreground-secondary);
+}
+
+.section-title {
+  margin: 0;
+  color: var(--color-foreground-primary);
+}
+
+.swatch {
+  inline-size: 100%;
+  block-size: 100%;
+  border-radius: $br-4;
+}
+
+.sample {
+  @include t.use-typography("body-large");
+
+  color: var(--color-foreground-primary);
+}
+
+.tokens {
+  display: grid;
+  gap: var(--sp-xs);
 }
 
 .table-header,
@@ -80,6 +130,7 @@
   align-items: center;
   padding-block: var(--sp-s);
   border-block-end: $b-1 solid var(--color-background-quaternary);
+  cursor: pointer;
 }
 
 .table-header {
@@ -107,6 +158,7 @@
 
 .component-label {
   display: flex;
+  cursor: pointer;
   align-items: center;
   gap: var(--sp-s);
   min-inline-size: 0;
@@ -125,7 +177,9 @@
 }
 
 .copies {
-  text-align: end;
+  display: flex;
+  justify-content: flex-end;
+  cursor: pointer;
   color: var(--color-foreground-secondary);
 }
 
@@ -137,6 +191,8 @@
 }
 
 .arrow {
+  display: flex;
+  cursor: pointer;
   color: var(--color-foreground-secondary);
 }
 
@@ -184,4 +240,68 @@
   display: flex;
   flex-shrink: 0;
   gap: var(--sp-xs);
+}
+
+// The pages where to show the elements, when there are several
+.show-wrapper {
+  position: relative;
+}
+
+.pages-menu {
+  position: absolute;
+  inset-block-start: calc(100% + var(--sp-xs));
+  inset-inline-end: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-xxs);
+  min-inline-size: $sz-192;
+  margin: 0;
+  padding: var(--sp-xs);
+  border: $b-2 solid var(--panel-border-color);
+  border-radius: $br-8;
+  z-index: var(--z-index-dropdown);
+  background-color: var(--menu-background-color);
+  box-shadow: 0 0 var(--sp-m) 0 var(--menu-shadow-color);
+  list-style: none;
+}
+
+.pages-menu-item {
+  @include t.use-typography("body-small");
+
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-m);
+  padding: var(--sp-xs) var(--sp-s);
+  border-radius: $br-8;
+  color: var(--menu-foreground-color);
+  cursor: pointer;
+
+  &:hover,
+  &:focus {
+    background-color: var(--menu-background-color-hover);
+    color: var(--menu-foreground-color-hover);
+  }
+}
+
+.current-page {
+  background-color: var(--menu-background-color-hover);
+  color: var(--menu-foreground-color-hover);
+}
+
+.page-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.page-count {
+  color: var(--color-foreground-secondary);
+}
+
+// Nothing to tick in a row without a match
+.unavailable,
+.unavailable .component-label,
+.unavailable .copies {
+  cursor: default;
 }

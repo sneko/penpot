@@ -1036,15 +1036,20 @@
                                    :data-library-id (dm/str id)
                                    :variant "secondary"
                                    :on-click unlink-library}])]]))
-         [:div {:class (stl/css-case :shared-libraries-empty true
-                                     :shared-libraries-empty-compact (seq missing-libraries))}
-          [:> text* {:class (stl/css :empty-libraries-text)
-                     :as "span"
-                     :typography "body-small"}
-           (tr "workspace.libraries.empty.no-connected-libraries")]
-          [:button {:class (stl/css :go-to-shared-button)
-                    :on-click go-to-shared}
-           (tr "workspace.libraries.add-shared-library")]])
+         ;; The missing libraries cards are already shown above
+         (if (seq missing-libraries)
+           [:div {:class (stl/css :add-shared-library)}
+            [:button {:class (stl/css :go-to-shared-button)
+                      :on-click go-to-shared}
+             (tr "workspace.libraries.add-shared-library")]]
+           [:div {:class (stl/css :shared-libraries-empty)}
+            [:> text* {:class (stl/css :empty-libraries-text)
+                       :as "span"
+                       :typography "body-small"}
+             (tr "workspace.libraries.empty.no-connected-libraries")]
+            [:button {:class (stl/css :go-to-shared-button)
+                      :on-click go-to-shared}
+             (tr "workspace.libraries.add-shared-library")]]))
        (when (seq linked-libraries)
          [:> button* {:variant "secondary"
                       :type "button"

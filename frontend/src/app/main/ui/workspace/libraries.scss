@@ -192,8 +192,10 @@
 }
 
 // Next to a missing library, the empty state takes less room
-.shared-libraries-empty-compact {
-  padding-block: var(--sp-l);
+.add-shared-library {
+  display: flex;
+  justify-content: center;
+  margin-block: var(--sp-l);
 }
 
 .empty-libraries-text {
